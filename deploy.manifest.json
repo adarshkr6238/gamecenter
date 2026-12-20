@@ -1,0 +1,11 @@
+{
+  "entrypoint": "server/src/index.js",
+  "compatibilityDate": "2026-10-01",
+  "modules": [
+    { "name": "server/src/index.js", "type": "esm", "path": "server/src/index.js" },
+    { "name": "freebuff-realtime/server.js", "type": "esm", "path": "freebuff-realtime/server.js" }
+  ],
+  "assetsDirectory": "server/public",
+  "spa": true,
+  "realtime": true
+}

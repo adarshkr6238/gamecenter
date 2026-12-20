@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#0d1117" />
+    <title>Snake</title>
+    <link rel="stylesheet" href="/style.css" />
+    <style>
+      canvas { width: 100%; aspect-ratio: 1; background: #0a0f14; border: 1px solid var(--line); border-radius: 14px; touch-action: none; }
+      .pad { display: grid; grid-template-columns: repeat(3, 72px); justify-content: center; gap: 8px; }
+      .pad button { height: 64px; font-size: 22px; }
+      .pad .spacer { visibility: hidden; }
+    </style>
+  </head>
+  <body>
+    <header class="topbar">
+      <a class="brand" href="#/">GameCenter</a>
+      <span class="muted">Score: <strong id="score">0</strong></span>
+    </header>
+    <main class="view stack">
+      <canvas id="board" width="600" height="600"></canvas>
+      <div class="pad">
+        <span class="spacer"></span><button type="button" data-dir="up">▲</button><span class="spacer"></span>
+        <button type="button" data-dir="left">◀</button>
+        <button type="button" data-dir="down">▼</button>
+        <button type="button" data-dir="right">▶</button>
+      </div>
+      <p class="muted center">Swipe on the board or use the buttons. Space pauses.</p>
+    </main>
+    <script type="module" src="/play/snake.js"></script>
+  </body>
+</html>

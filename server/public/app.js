@@ -1,0 +1,225 @@
+import { connectRealtime } from '/vendor/realtime.js';
+
+const view = document.querySelector('#view');
+const statusEl = document.querySelector('#status');
+const profileBtn = document.querySelector('#profile');
+
+const pid =
+  localStorage.getItem('gc_pid') ||
+  (() => {
+    const value = crypto.randomUUID();
+    localStorage.setItem('gc_pid', value);
+    return value;
+  })();
+
+let name = localStorage.getItem('gc_name') || '';
+let connection = null;
+let chatLines = [];
+
+const esc = (value) =>
+  String(value).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+async function api(path, options = {}) {
+  const response = await fetch(path, {
+    ...options,
+    headers: { 'content-type': 'application/json', 'x-player-id': pid, ...(options.headers || {}) },
+  });
+  const body = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(body.error || 'Request failed');
+  return body.result;
+}
+
+function setName() {
+  const next = prompt('Your player name (2-20 letters)', name || 'Player');
+  if (!next) return;
+  const clean = next.trim().slice(0, 20);
+  if (clean.length < 2) return;
+  name = clean;
+  localStorage.setItem('gc_name', name);
+  render();
+}
+
+function setStatus(text) {
+  statusEl.textContent = text;
+}
+
+function disconnect() {
+  if (connection) connection.close();
+  connection = null;
+  chatLines = [];
+}
+
+function needName() {
+  view.innerHTML = `
+    <div class="card stack">
+      <h1>Pick a name</h1>
+      <p class="muted">Other players see this name in the room.</p>
+      <input id="nameInput" maxlength="20" placeholder="Player name" value="${esc(name)}" />
+      <button id="saveName" type="button">Continue</button>
+    </div>`;
+  view.querySelector('#saveName').onclick = () => {
+    const value = view.querySelector('#nameInput').value.trim();
+    if (value.length < 2) return;
+    name = value.slice(0, 20);
+    localStorage.setItem('gc_name', name);
+    render();
+  };
+}
+
+async function renderHome() {
+  setStatus('Online store');
+  view.innerHTML = `<h1>Games</h1><p class="muted">Pick a game. For online games, share the room code.</p><div class="games" id="games"><p class="muted">Loading…</p></div>
+    <h2>Join with a code</h2>
+    <div class="row"><input id="joinCode" maxlength="6" placeholder="ABC123" autocapitalize="characters" /><button id="joinBtn" type="button">Join</button></div>
+    <p id="joinError" class="error"></p>`;
+  const list = view.querySelector('#games');
+  try {
+    const games = await api('/api/games');
+    list.innerHTML = games
+      .map(
+        (game) => `
+      <article class="game">
+        <div class="thumb">${esc(game.title.slice(0, 1))}</div>
+        <div style="flex:1">
+          <h3>${esc(game.title)} ${game.online ? '<span class="badge on">online</span>' : ''}</h3>
+          <p>${esc(game.description)}</p>
+        </div>
+        <button type="button" data-slug="${esc(game.slug)}" data-online="${game.online}">${game.online ? 'Host' : 'Play'}</button>
+      </article>`,
+      )
+      .join('');
+    list.querySelectorAll('button[data-slug]').forEach((button) => {
+      button.onclick = () => {
+        const slug = button.dataset.slug;
+        if (button.dataset.online === '1') createRoom(slug);
+        else window.location.href = `/play/${slug === 'snake' ? 'snake' : 'tap-duel'}.html`;
+      };
+    });
+  } catch (error) {
+    list.innerHTML = `<p class="error">${esc(error.message)}</p>`;
+  }
+  view.querySelector('#joinBtn').onclick = () => {
+    const code = view.querySelector('#joinCode').value.trim().toUpperCase();
+    if (code.length !== 6) {
+      view.querySelector('#joinError').textContent = 'A room code has 6 characters.';
+      return;
+    }
+    window.location.hash = `#/room/${code}`;
+  };
+}
+
+async function createRoom(slug) {
+  try {
+    const room = await api('/api/rooms', { method: 'POST', body: JSON.stringify({ gameSlug: slug, name }) });
+    window.location.hash = `#/room/${room.code}`;
+  } catch (error) {
+    alert(error.message);
+  }
+}
+
+async function renderRoom(code) {
+  if (!name) return needName();
+  disconnect();
+  setStatus('Joining room…');
+  view.innerHTML = `<p class="muted">Joining room ${esc(code)}…</p>`;
+  try {
+    await api(`/api/rooms/${code}/join`, { method: 'POST', body: JSON.stringify({ name }) });
+  } catch (error) {
+    view.innerHTML = `<div class="card stack"><h1>Cannot join</h1><p class="error">${esc(error.message)}</p><a class="btn" href="#/">Back to games</a></div>`;
+    setStatus('Offline');
+    return;
+  }
+
+  const room = await api(`/api/rooms/${code}`);
+  const game = (await api('/api/games')).find((item) => item.slug === room.game_slug);
+  const playUrl = game ? `${game.url}?room=${code}&name=${encodeURIComponent(name)}` : null;
+
+  view.innerHTML = `
+    <div class="card stack">
+      <div class="row" style="justify-content:space-between">
+        <span class="muted">Room code</span>
+        <button id="copy" class="ghost" type="button">Copy</button>
+      </div>
+      <div class="code">${esc(code)}</div>
+      <p class="muted">${esc(game ? game.title : room.game_slug)} · share this code with a friend</p>
+      <h2 style="margin:4px 0 0">Players</h2>
+      <ul class="members" id="members"><li><span>${esc(name)}</span><span class="muted">you</span></li></ul>
+      <div class="chat" id="chat"></div>
+      <div class="row"><input id="chatInput" maxlength="120" placeholder="Say something" /><button id="send" type="button">Send</button></div>
+      ${playUrl ? `<a class="btn center" href="${esc(playUrl)}">Start game</a>` : ''}
+      <a class="ghost btn center" href="#/">Leave room</a>
+    </div>`;
+
+  view.querySelector('#copy').onclick = async () => {
+    try {
+      await navigator.clipboard.writeText(code);
+      view.querySelector('#copy').textContent = 'Copied';
+    } catch {
+      view.querySelector('#copy').textContent = code;
+    }
+  };
+
+  const chat = view.querySelector('#chat');
+  const drawChat = () => {
+    chat.innerHTML = chatLines
+      .map((line) => `<div class="line"><span class="who">${esc(line.name)}</span> ${esc(line.text)}</div>`)
+      .join('');
+    chat.scrollTop = chat.scrollHeight;
+  };
+
+  const send = () => {
+    const input = view.querySelector('#chatInput');
+    const text = input.value.trim().slice(0, 120);
+    if (!text || !connection) return;
+    if (connection.broadcast('chat', { name, text })) {
+      chatLines.push({ name, text });
+      drawChat();
+      input.value = '';
+    }
+  };
+  view.querySelector('#send').onclick = send;
+  view.querySelector('#chatInput').onkeydown = (event) => {
+    if (event.key === 'Enter') send();
+  };
+
+  connection = connectRealtime({
+    room: 'match:' + code,
+    ticketUrl: `/api/rooms/${code}/ticket`,
+    headers: { 'x-player-id': pid },
+    onStatus: (state) => {
+      setStatus(
+        state === 'connected' ? 'Connected' : state === 'connecting' ? 'Connecting…' : state === 'unauthorized' ? 'Not allowed' : 'Offline',
+      );
+    },
+    onMessage(message) {
+      if (message.type === 'presence') {
+        const members = view.querySelector('#members');
+        if (!members) return;
+        const list = message.members.filter((member) => member.userId !== pid);
+        members.innerHTML =
+          `<li><span>${esc(name)}</span><span class="muted">you</span></li>` +
+          list.map((member) => `<li><span>${esc(member.userId.slice(0, 8))}</span><span class="muted">online</span></li>`).join('');
+      }
+      if (message.type === 'broadcast' && message.event === 'chat') {
+        chatLines.push({ name: String(message.data?.name || 'Player').slice(0, 20), text: String(message.data?.text || '').slice(0, 120) });
+        drawChat();
+      }
+    },
+  });
+}
+
+function render() {
+  const hash = window.location.hash || '#/';
+  const match = hash.match(/^#\/room\/([A-Za-z0-9]{6})$/);
+  profileBtn.textContent = name ? name : 'Set name';
+  if (match) renderRoom(match[1].toUpperCase());
+  else if (!name) needName();
+  else {
+    disconnect();
+    renderHome();
+  }
+}
+
+profileBtn.onclick = setName;
+window.addEventListener('hashchange', render);
+render();
