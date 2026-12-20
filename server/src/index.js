@@ -76,6 +76,26 @@ async function listGames(env) {
   return json({ result: results });
 }
 
+const ACTIVE_MS = 5 * 60 * 1000;
+
+async function listRooms(env) {
+  const now = Date.now();
+  // Only a room with someone active in it in the last 5 minutes is listed, so
+  // an abandoned room does not fill the home screen.
+  const active = now - ACTIVE_MS;
+  const { results } = await env.DB.prepare(
+    `SELECT r.code, r.game_slug, g.title AS game_title,
+            (SELECT COUNT(*) FROM room_members m
+              WHERE m.room_code = r.code AND m.last_seen >= ?) AS players
+       FROM rooms r LEFT JOIN games g ON g.slug = r.game_slug
+      WHERE r.status = 'open' AND r.updated_at >= ?
+        AND EXISTS (SELECT 1 FROM room_members m2
+                     WHERE m2.room_code = r.code AND m2.last_seen >= ?)
+      ORDER BY r.updated_at DESC LIMIT 30`,
+  ).bind(active, now - ROOM_TTL_MS, active).all();
+  return json({ result: results });
+}
+
 async function createRoom(request, env) {
   const id = playerId(request);
   if (!id) return json({ error: 'player id required' }, 401);
@@ -135,6 +155,21 @@ async function getRoom(code, env) {
   return json({ result: { ...room, members: results } });
 }
 
+// The room page sends this every minute, so its room stays in the open list
+// while the host waits for players.
+async function heartbeat(code, request, env) {
+  const id = playerId(request);
+  if (!id) return json({ error: 'player id required' }, 401);
+  if (!ROOM_CODE.test(code)) return json({ error: 'invalid code' }, 400);
+  const now = Date.now();
+  const result = await env.DB.prepare(
+    'UPDATE room_members SET last_seen = ? WHERE room_code = ? AND player_id = ?',
+  ).bind(now, code, id).run();
+  if (!result.meta?.changes) return json({ error: 'not a member' }, 403);
+  await env.DB.prepare('UPDATE rooms SET updated_at = ? WHERE code = ?').bind(now, code).run();
+  return json({ result: 'ok' });
+}
+
 async function ticket(code, request, env) {
   const id = playerId(request);
   if (!id) return json({ error: 'player id required' }, 401);
@@ -188,14 +223,16 @@ export default {
       if (path === '/api/games' && request.method === 'GET') return listGames(env);
       if (path === '/api/ice' && request.method === 'GET') return ice();
       if (path === '/api/rooms' && request.method === 'POST') return createRoom(request, env);
+      if (path === '/api/rooms' && request.method === 'GET') return listRooms(env);
 
-      const roomMatch = path.match(/^\/api\/rooms\/([A-Za-z0-9]{4,10})(\/join|\/ticket)?$/);
+      const roomMatch = path.match(/^\/api\/rooms\/([A-Za-z0-9]{4,10})(\/join|\/ticket|\/heartbeat)?$/);
       if (roomMatch) {
         const code = roomMatch[1].toUpperCase();
         const action = roomMatch[2];
         if (!action && request.method === 'GET') return getRoom(code, env);
         if (action === '/join' && request.method === 'POST') return joinRoom(code, request, env);
         if (action === '/ticket' && request.method === 'POST') return ticket(code, request, env);
+        if (action === '/heartbeat' && request.method === 'POST') return heartbeat(code, request, env);
       }
       return json({ error: 'not found' }, 404);
     } catch (error) {

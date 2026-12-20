@@ -36,8 +36,10 @@ migration/            Earlier GameHub analysis (reference only, not used)
 There is **no LAN mode**. A match needs the internet.
 
 1. The host opens a game and gets a 6-character room code.
-2. Friends join with the code, or with a shared play link. App players and
-   browser players use the same rooms and the same code.
+2. Friends join with the code, with a shared play link, or from **Open rooms**
+   on the home screen. That list shows every room with a player active in the
+   last 5 minutes, so an abandoned room drops off by itself. App players and
+   browser players see the same rooms and the same code.
 3. On Android, a shared play link opens in the GameCenter app. A link from a
    browser player and a link from an app player both work.
 4. The app asks the Worker for a short-lived realtime ticket. The Worker checks

@@ -15,6 +15,18 @@ const pid =
 let name = localStorage.getItem('gc_name') || '';
 let connection = null;
 let chatLines = [];
+let roomsTimer = null;
+let beatTimer = null;
+
+function stopRoomsTimer() {
+  if (roomsTimer) clearInterval(roomsTimer);
+  roomsTimer = null;
+}
+
+function stopBeat() {
+  if (beatTimer) clearInterval(beatTimer);
+  beatTimer = null;
+}
 
 const esc = (value) =>
   String(value).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -69,6 +81,10 @@ function needName() {
 async function renderHome() {
   setStatus('Online store');
   view.innerHTML = `<h1>Games</h1><p class="muted">Pick a game. For online games, share the room code.</p><div class="games" id="games"><p class="muted">Loading…</p></div>
+    <h2>Open rooms</h2>
+    <p class="muted">Anyone can join these rooms.</p>
+    <div class="rooms" id="rooms"><p class="muted">Loading…</p></div>
+    <div class="row" style="margin-top:8px"><button id="refreshRooms" class="ghost" type="button">Refresh</button></div>
     <h2>Join with a code</h2>
     <div class="row"><input id="joinCode" maxlength="6" placeholder="ABC123" autocapitalize="characters" /><button id="joinBtn" type="button">Join</button></div>
     <p id="joinError" class="error"></p>`;
@@ -97,6 +113,42 @@ async function renderHome() {
   } catch (error) {
     list.innerHTML = `<p class="error">${esc(error.message)}</p>`;
   }
+  const loadRooms = async () => {
+    const listEl = view.querySelector('#rooms');
+    if (!listEl) return stopRoomsTimer();
+    try {
+      const rooms = await api('/api/rooms');
+      if (!view.querySelector('#rooms')) return;
+      if (!rooms.length) {
+        listEl.innerHTML = '<p class="muted">No open rooms now. Host a game to make one.</p>';
+        return;
+      }
+      listEl.innerHTML = rooms
+        .map(
+          (room) => `
+        <article class="room">
+          <div style="flex:1">
+            <h3>${esc(room.game_title || room.game_slug)}</h3>
+            <p>Code ${esc(room.code)} · ${room.players} ${room.players === 1 ? 'player' : 'players'}</p>
+          </div>
+          <button type="button" data-code="${esc(room.code)}">Join</button>
+        </article>`,
+        )
+        .join('');
+      listEl.querySelectorAll('button[data-code]').forEach((button) => {
+        button.onclick = () => {
+          window.location.hash = `#/room/${button.dataset.code}`;
+        };
+      });
+    } catch (error) {
+      listEl.innerHTML = `<p class="error">${esc(error.message)}</p>`;
+    }
+  };
+  view.querySelector('#refreshRooms').onclick = loadRooms;
+  loadRooms();
+  stopRoomsTimer();
+  roomsTimer = setInterval(loadRooms, 15000);
+
   view.querySelector('#joinBtn').onclick = () => {
     const code = view.querySelector('#joinCode').value.trim().toUpperCase();
     if (code.length !== 6) {
@@ -118,6 +170,7 @@ async function createRoom(slug) {
 
 async function renderRoom(code) {
   if (!name) return needName();
+  stopRoomsTimer();
   disconnect();
   setStatus('Joining room…');
   view.innerHTML = `<p class="muted">Joining room ${esc(code)}…</p>`;
@@ -190,6 +243,12 @@ async function renderRoom(code) {
     if (event.key === 'Enter') send();
   };
 
+  // Tell the Worker this player is still here, so the room stays listed.
+  stopBeat();
+  const beat = () => api(`/api/rooms/${code}/heartbeat`, { method: 'POST', body: '{}' }).catch(() => {});
+  beat();
+  beatTimer = setInterval(beat, 60000);
+
   connection = connectRealtime({
     room: 'match:' + code,
     ticketUrl: `/api/rooms/${code}/ticket`,
@@ -218,6 +277,7 @@ async function renderRoom(code) {
 
 function render() {
   const hash = window.location.hash || '#/';
+  stopBeat();
   const match = hash.match(/^#\/room\/([A-Za-z0-9]{6})$/);
   profileBtn.textContent = name ? name : 'Set name';
   if (match) renderRoom(match[1].toUpperCase());

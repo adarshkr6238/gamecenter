@@ -57,6 +57,15 @@ button[disabled] { opacity: 0.5; }
 .badge { font-size: 11px; padding: 2px 8px; border-radius: 99px; border: 1px solid var(--line); color: var(--muted); }
 .badge.on { color: var(--accent); border-color: var(--accent-dark); }
 
+.rooms { display: grid; gap: 10px; }
+.room {
+  display: flex; gap: 12px; align-items: center;
+  background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 12px 14px;
+}
+.room h3 { margin: 0 0 2px; font-size: 16px; }
+.room p { margin: 0; font-size: 13px; color: var(--muted); }
+.room button { padding: 8px 14px; }
+
 .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 input {
   font: inherit; color: var(--text); background: var(--card);
