@@ -510,8 +510,11 @@ async function main() {
     },
   });
 
+  // A player who joins later must still learn the other player's name.
   setInterval(() => {
-    if (connected) connection.broadcast('sync', { s: Date.now() });
+    if (!connected) return;
+    connection.broadcast('hello', { name: nick });
+    connection.broadcast('sync', { s: Date.now() });
   }, 5000);
 }
 
