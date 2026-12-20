@@ -9,8 +9,9 @@ It is one web app, so every platform gets the same games.
 
 The catalogue, rooms and online matches run on a Freebuff Sites Worker (free plan).
 
-**Status:** early prototype. Two online games (Devil Run, Tap Duel), one offline
-game (Snake), room codes, text chat and voice chat work on the production site.
+**Status:** early prototype. Three online games (WormZone, Devil Run, Tap Duel),
+one offline game (Snake), room codes, text chat and voice chat work on the
+production site.
 An Android app with a launcher icon exists (version 0.2.0). Sign-in, game uploads
 and the admin dashboard are not built yet.
 
@@ -73,6 +74,19 @@ the other can use a browser; no extra setup is needed.
   in a chat message or an input stays selectable.
 - The Chat button opens a panel with text chat and a microphone button. Chat uses
   the same realtime socket as the game, so the two never compete.
+
+### WormZone
+
+A two-player artillery duel in a cave, in the style of Worms. It is an original
+game, not a copy of any existing title.
+
+- Each room code builds the same cave on both phones, so both shells hit the
+  same spot.
+- A shell cuts a hole out of the ground. A worm near the blast loses health.
+- Players take turns. Hold **FIRE** to set the power, then let go. Walk with the
+  arrows and aim with **▲** and **▼**.
+- A worm takes 100 damage. The last worm standing wins. **Play again** starts a
+  new match.
 
 ### Devil Run
 

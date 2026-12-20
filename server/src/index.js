@@ -57,6 +57,9 @@ async function ensureSchema(env) {
      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
   );
   await env.DB.batch([
+    seed.bind('g_worm', 'wormzone', 'WormZone',
+      'Dig in and blow the ground apart. Turn-based artillery for two players.',
+      'local', '/play/wormzone.html', 2, 2, 1, 1, Date.now()),
     seed.bind('g_devil', 'devil-run', 'Devil Run',
       'Trap platformer for two players. One deadly level; the first to the door wins.',
       'local', '/play/devil.html', 2, 2, 1, 5, Date.now()),

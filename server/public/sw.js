@@ -19,6 +19,8 @@ const SHELL = [
   '/play/tap-duel.js',
   '/play/snake',
   '/play/snake.js',
+  '/play/wormzone',
+  '/play/wormzone.js',
   '/play/chat.js',
   '/vendor/realtime.js',
 ];

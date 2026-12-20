@@ -3,6 +3,9 @@
 INSERT OR IGNORE INTO games
   (id, slug, title, description, kind, url, thumb, min_players, max_players, online, sort_order, created_at)
 VALUES
+  ('g_worm', 'wormzone', 'WormZone',
+   'Dig in and blow the ground apart. Turn-based artillery for two players.',
+   'local', '/play/wormzone.html', NULL, 2, 2, 1, 1, unixepoch()),
   ('g_devil', 'devil-run', 'Devil Run',
    'Trap platformer for two players. One deadly level; the first to the door wins.',
    'local', '/play/devil.html', NULL, 2, 2, 1, 5, unixepoch()),
