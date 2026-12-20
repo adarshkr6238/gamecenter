@@ -80,14 +80,15 @@ function needName() {
 
 async function renderHome() {
   setStatus('Online store');
-  view.innerHTML = `<h1>Games</h1><p class="muted">Pick a game. For online games, share the room code.</p><div class="games" id="games"><p class="muted">Loading…</p></div>
-    <h2>Open rooms</h2>
-    <p class="muted">Anyone can join these rooms.</p>
+  view.innerHTML = `
+    <h1>Open rooms</h1>
+    <p class="muted">Anybody can join these rooms. A room is named after its host.</p>
     <div class="rooms" id="rooms"><p class="muted">Loading…</p></div>
     <div class="row" style="margin-top:8px"><button id="refreshRooms" class="ghost" type="button">Refresh</button></div>
     <h2>Join with a code</h2>
     <div class="row"><input id="joinCode" maxlength="6" placeholder="ABC123" autocapitalize="characters" /><button id="joinBtn" type="button">Join</button></div>
-    <p id="joinError" class="error"></p>`;
+    <p id="joinError" class="error"></p>
+    <h2>Games</h2><p class="muted">Pick a game. For online games, share the room code.</p><div class="games" id="games"><p class="muted">Loading…</p></div>`;
   const list = view.querySelector('#games');
   try {
     const games = await api('/api/games');
@@ -128,8 +129,8 @@ async function renderHome() {
           (room) => `
         <article class="room">
           <div style="flex:1">
-            <h3>${esc(room.game_title || room.game_slug)}</h3>
-            <p>Code ${esc(room.code)} · ${room.players} ${room.players === 1 ? 'player' : 'players'}</p>
+            <h3>${esc(room.host_name || 'Player')}</h3>
+            <p>${esc(room.game_title || room.game_slug)} · Code ${esc(room.code)} · ${room.players} ${room.players === 1 ? 'player' : 'players'}</p>
           </div>
           <button type="button" data-code="${esc(room.code)}">Join</button>
         </article>`,
