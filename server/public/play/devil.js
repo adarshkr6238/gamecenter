@@ -15,7 +15,8 @@ const verdictEl = document.querySelector('#verdict');
 
 const params = new URLSearchParams(location.search);
 const code = (params.get('room') || '').toUpperCase();
-const nick = (params.get('name') || 'Player').slice(0, 20);
+// A shared link carries no name, so the guest uses the name saved on this device.
+const nick = (params.get('name') || localStorage.getItem('gc_name') || 'Player').slice(0, 20);
 
 let playerId = localStorage.getItem('gc_pid');
 if (!playerId) {

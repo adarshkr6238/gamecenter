@@ -36,13 +36,20 @@ migration/            Earlier GameHub analysis (reference only, not used)
 There is **no LAN mode**. A match needs the internet.
 
 1. The host opens a game and gets a 6-character room code.
-2. Friends join with the code, or with a shared play link.
-3. The app asks the Worker for a short-lived realtime ticket. The Worker checks
+2. Friends join with the code, or with a shared play link. App players and
+   browser players use the same rooms and the same code.
+3. On Android, a shared play link opens in the GameCenter app. A link from a
+   browser player and a link from an app player both work.
+4. The app asks the Worker for a short-lived realtime ticket. The Worker checks
    that the player is a member of that room in D1.
-4. The Sites realtime room carries presence and game events. A room holds 32
+5. The Sites realtime room carries presence and game events. A room holds 32
    connections and each message is at most 16 KiB.
-5. Voice chat is WebRTC with STUN only (`GET /api/ice`). Without TURN, some
+6. Voice chat is WebRTC with STUN only (`GET /api/ice`). Without TURN, some
    mobile networks cannot connect peer to peer; both players then hear nothing.
+
+The APK loads the production site, so it speaks to the same Worker, the same D1
+rooms and the same realtime rooms as a browser. One player can use the APK and
+the other can use a browser; no extra setup is needed.
 
 ### Page features
 
@@ -94,7 +101,8 @@ need their own D1 database named `DB`.
 
 ## Install on other platforms
 
-- Android phone: install the APK, or open the site in Chrome and install it.
+- Android phone: install the APK (version 0.3.0 or newer), or open the site in
+  Chrome and install it. Both installs join the same online rooms.
 - iPhone/iPad: open the site in Safari, tap Share, then Add to Home Screen.
 - Windows, macOS, Linux: open the site in Chrome or Edge and click the install
   icon in the address bar. The app opens in its own window.

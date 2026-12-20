@@ -132,15 +132,19 @@ async function renderRoom(code) {
   const room = await api(`/api/rooms/${code}`);
   const game = (await api('/api/games')).find((item) => item.slug === room.game_slug);
   const playUrl = game ? `${game.url}?room=${code}&name=${encodeURIComponent(name)}` : null;
+  // The invite link carries no name, so a guest keeps their own name. App and
+  // browser players open the same link and land in the same room.
+  const inviteUrl = game ? `${location.origin}${game.url}?room=${code}` : null;
 
   view.innerHTML = `
     <div class="card stack">
       <div class="row" style="justify-content:space-between">
         <span class="muted">Room code</span>
-        <button id="copy" class="ghost" type="button">Copy</button>
+        <button id="copy" class="ghost" type="button">Copy code</button>
       </div>
       <div class="code">${esc(code)}</div>
-      <p class="muted">${esc(game ? game.title : room.game_slug)} · share this code with a friend</p>
+      <p class="muted">${esc(game ? game.title : room.game_slug)} · app and browser players join the same room</p>
+      ${inviteUrl ? '<button id="copyLink" class="ghost" type="button">Copy invite link</button>' : ''}
       <h2 style="margin:4px 0 0">Players</h2>
       <ul class="members" id="members"><li><span>${esc(name)}</span><span class="muted">you</span></li></ul>
       <div class="chat" id="chat"></div>
@@ -149,14 +153,19 @@ async function renderRoom(code) {
       <a class="ghost btn center" href="#/">Leave room</a>
     </div>`;
 
-  view.querySelector('#copy').onclick = async () => {
+  const copy = async (text, button) => {
+    const label = button.textContent;
     try {
-      await navigator.clipboard.writeText(code);
-      view.querySelector('#copy').textContent = 'Copied';
+      await navigator.clipboard.writeText(text);
+      button.textContent = 'Copied';
+      setTimeout(() => (button.textContent = label), 1200);
     } catch {
-      view.querySelector('#copy').textContent = code;
+      button.textContent = text;
     }
   };
+  view.querySelector('#copy').onclick = (event) => copy(code, event.currentTarget);
+  const copyLink = view.querySelector('#copyLink');
+  if (copyLink) copyLink.onclick = (event) => copy(inviteUrl, event.currentTarget);
 
   const chat = view.querySelector('#chat');
   const drawChat = () => {

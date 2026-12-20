@@ -3,7 +3,8 @@ import { mountChat } from '/play/chat.js';
 
 const params = new URLSearchParams(location.search);
 const code = (params.get('room') || '').toUpperCase();
-const name = (params.get('name') || 'Player').slice(0, 20);
+// A shared link carries no name, so the guest uses the name saved on this device.
+const name = (params.get('name') || localStorage.getItem('gc_name') || 'Player').slice(0, 20);
 
 let playerId = localStorage.getItem('gc_pid');
 if (!playerId) {

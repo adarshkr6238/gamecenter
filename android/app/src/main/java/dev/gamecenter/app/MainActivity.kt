@@ -17,7 +17,8 @@ import android.webkit.WebViewClient
 /**
  * Thin shell around the GameCenter web app. The app loads the Sites origin so
  * catalogue, rooms and matches stay in one origin (required for realtime
- * tickets).
+ * tickets). A shared play link opens in the app, so an app player joins the
+ * same room as a browser player.
  */
 class MainActivity : Activity() {
 
@@ -73,10 +74,29 @@ class MainActivity : Activity() {
                     return true
                 }
             }
-            if (savedInstanceState == null) loadUrl(BuildConfig.SITE_URL)
+            if (savedInstanceState == null) loadUrl(startUrl(intent))
         }
 
         setContentView(web)
+    }
+
+    // A room link from a browser player opens the play page inside the app.
+    private fun startUrl(intent: Intent?): String {
+        val data = intent?.data
+        return if (data != null && data.host == Uri.parse(BuildConfig.SITE_URL).host) {
+            data.toString()
+        } else {
+            BuildConfig.SITE_URL
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        val data = intent.data
+        if (data != null && data.host == Uri.parse(BuildConfig.SITE_URL).host) {
+            web.loadUrl(data.toString())
+        }
     }
 
     private fun exitCustomView() {
