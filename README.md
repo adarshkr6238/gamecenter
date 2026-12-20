@@ -39,7 +39,9 @@ There is **no LAN mode**. A match needs the internet.
 2. Friends join with the code, with a shared play link, or from **Open rooms**
    on the home screen. That list shows every room with a player active in the
    last 5 minutes, so an abandoned room drops off by itself. App players and
-   browser players see the same rooms and the same code.
+   browser players see the same rooms and the same code. A guest who taps
+   **Join** in that list goes straight into the game, not the lobby. A room
+   with two players shows **Full**.
 3. On Android, a shared play link opens in the GameCenter app. A link from a
    browser player and a link from an app player both work.
 4. The app asks the Worker for a short-lived realtime ticket. The Worker checks

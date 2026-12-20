@@ -125,21 +125,21 @@ async function renderHome() {
         return;
       }
       listEl.innerHTML = rooms
-        .map(
-          (room) => `
+        .map((room) => {
+          const full = room.players >= (room.max_players || 2);
+          return `
         <article class="room">
           <div style="flex:1">
             <h3>${esc(room.host_name || 'Player')}</h3>
             <p>${esc(room.game_title || room.game_slug)} · Code ${esc(room.code)} · ${room.players} ${room.players === 1 ? 'player' : 'players'}</p>
           </div>
-          <button type="button" data-code="${esc(room.code)}">Join</button>
-        </article>`,
-        )
+          <button type="button" data-code="${esc(room.code)}" ${full ? 'disabled' : ''}>${full ? 'Full' : 'Join'}</button>
+        </article>`;
+        })
         .join('');
-      listEl.querySelectorAll('button[data-code]').forEach((button) => {
-        button.onclick = () => {
-          window.location.hash = `#/room/${button.dataset.code}`;
-        };
+      // A guest from this list goes straight into the game, not the lobby.
+      listEl.querySelectorAll('button[data-code]:not([disabled])').forEach((button) => {
+        button.onclick = () => joinFromList(button.dataset.code, button);
       });
     } catch (error) {
       listEl.innerHTML = `<p class="error">${esc(error.message)}</p>`;
@@ -158,6 +158,22 @@ async function renderHome() {
     }
     window.location.hash = `#/room/${code}`;
   };
+}
+
+async function joinFromList(code, button) {
+  button.disabled = true;
+  button.textContent = 'Joining…';
+  try {
+    await api(`/api/rooms/${code}/join`, { method: 'POST', body: JSON.stringify({ name }) });
+    const [room, games] = await Promise.all([api(`/api/rooms/${code}`), api('/api/games')]);
+    const game = games.find((item) => item.slug === room.game_slug);
+    if (!game) throw new Error('This game is not available');
+    window.location.href = `${game.url}?room=${code}&name=${encodeURIComponent(name)}`;
+  } catch (error) {
+    button.disabled = false;
+    button.textContent = 'Join';
+    alert(error.message);
+  }
 }
 
 async function createRoom(slug) {

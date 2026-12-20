@@ -84,7 +84,7 @@ async function listRooms(env) {
   // an abandoned room does not fill the home screen.
   const active = now - ACTIVE_MS;
   const { results } = await env.DB.prepare(
-    `SELECT r.code, r.game_slug, g.title AS game_title, h.name AS host_name,
+    `SELECT r.code, r.game_slug, g.title AS game_title, g.max_players, h.name AS host_name,
             (SELECT COUNT(*) FROM room_members m
               WHERE m.room_code = r.code AND m.last_seen >= ?) AS players
        FROM rooms r LEFT JOIN games g ON g.slug = r.game_slug
