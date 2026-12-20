@@ -1,4 +1,5 @@
 import { connectRealtime } from '/vendor/realtime.js';
+import { mountChat } from '/play/chat.js';
 
 const params = new URLSearchParams(location.search);
 const code = (params.get('room') || '').toUpperCase();
@@ -38,6 +39,8 @@ async function main() {
     return;
   }
 
+  const chat = mountChat({ room: code, name, playerId });
+
   const connection = connectRealtime({
     room: 'match:' + code,
     ticketUrl: `/api/rooms/${code}/ticket`,
@@ -46,8 +49,11 @@ async function main() {
       statusEl.textContent =
         state === 'connected' ? 'Online' : state === 'connecting' ? 'Connecting…' : state === 'unauthorized' ? 'Not allowed' : 'Offline';
       tapBtn.disabled = state !== 'connected' || over;
+      if (state === 'connected') chat?.attach((event, data) => connection.broadcast(event, data));
+      else chat?.detach();
     },
     onMessage(message) {
+      chat?.handle(message);
       if (message.type !== 'broadcast' || message.event !== 'tap') return;
       if (message.userId === playerId) return;
       const value = Number(message.data?.score);

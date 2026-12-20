@@ -76,3 +76,49 @@ input:focus { outline: 2px solid var(--accent-dark); }
 .stack { display: grid; gap: 10px; }
 .center { text-align: center; }
 .error { color: #ff7b72; font-size: 14px; }
+
+/* ---------- shared header: back, full screen, chat ---------- */
+.tb-left { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.tb-right { display: flex; align-items: center; gap: 8px; flex: none; }
+.brand { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.iconbtn {
+  width: 38px; height: 38px; padding: 0; flex: none;
+  display: inline-grid; place-items: center;
+  font-size: 18px; font-weight: 600; line-height: 1;
+  border: 1px solid var(--line); border-radius: 10px;
+  background: transparent; color: var(--text); text-decoration: none;
+}
+.iconbtn:active { background: var(--card); }
+.iconbtn.wide { width: auto; padding: 0 10px; font-size: 13px; }
+
+/* Full screen without the browser API: hide the page chrome. */
+body.fs-fallback .topbar,
+body.fs-fallback .foot { display: none; }
+body.fs-fallback .view { padding: 0; max-width: none; }
+
+/* Long press must not open the copy/paste menu on a control. */
+button, a, .iconbtn, .brand, .game, .card, canvas, h1, h2, h3, p, .pad, .hud {
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-user-drag: none;
+}
+input, textarea, .msgs, .chat, .code {
+  -webkit-user-select: text;
+  user-select: text;
+  -webkit-touch-callout: default;
+}
+
+/* ---------- chat dock ---------- */
+.dock {
+  position: fixed; left: 0; right: 0; bottom: 0; z-index: 30;
+  display: none; gap: 8px;
+  padding: 10px 12px calc(10px + env(safe-area-inset-bottom));
+  background: var(--card); border-top: 1px solid var(--line);
+}
+.dock.on { display: grid; }
+.dock .msgs { max-height: 30vh; overflow-y: auto; display: flex; flex-direction: column; gap: 4px; font-size: 14px; }
+.dock .who { color: var(--accent); font-weight: 600; }
+.dock .hint { font-size: 12px; color: var(--muted); margin: 0; }
+.dock .row input { flex: 1; width: auto; }
+.mic.on { background: var(--accent); color: #04160d; border-color: var(--accent); }

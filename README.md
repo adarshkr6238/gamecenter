@@ -4,10 +4,12 @@ A small Android game center. The app is a thin Android shell. The catalogue,
 rooms and online matches run on a Freebuff Sites Worker (free plan).
 
 **Status:** early prototype. Two online games (Devil Run, Tap Duel), one offline
-game (Snake), room codes and live chat work on the production site. Sign-in, game
-uploads and the admin dashboard are not built yet.
+game (Snake), room codes, text chat and voice chat work on the production site.
+An Android app with a launcher icon exists (version 0.2.0). Sign-in, game uploads
+and the admin dashboard are not built yet.
 
 - Backend: https://gamecenter-f48oo8.freebuff.site
+- App icon source: `logo.png` (512 px copy in `logo-512.png`)
 - APK: https://github.com/adarshkr6238/gamecenter/releases/latest
 
 ## Layout
@@ -33,8 +35,18 @@ There is **no LAN mode**. A match needs the internet.
    that the player is a member of that room in D1.
 4. The Sites realtime room carries presence and game events. A room holds 32
    connections and each message is at most 16 KiB.
-5. WebRTC (with STUN) is scaffolded at `GET /api/ice` but not used by any game
-   yet. Without TURN, some networks cannot connect peer to peer.
+5. Voice chat is WebRTC with STUN only (`GET /api/ice`). Without TURN, some
+   mobile networks cannot connect peer to peer; both players then hear nothing.
+
+### Page features
+
+- A back button sits at the top left of every page.
+- The square button on the right toggles full screen. In the APK, the page asks
+  the Android shell for the real full screen view.
+- Long press on a button or a game board does not open the copy/paste menu. Text
+  in a chat message or an input stays selectable.
+- The Chat button opens a panel with text chat and a microphone button. Chat uses
+  the same realtime socket as the game, so the two never compete.
 
 ### Devil Run
 

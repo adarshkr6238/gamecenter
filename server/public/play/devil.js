@@ -1,4 +1,5 @@
 import { connectRealtime } from '/vendor/realtime.js';
+import { mountChat } from '/play/chat.js';
 
 // Devil Run: a two-player trap platformer. The level and the traps are
 // deterministic, so both players see the same spikes, crushers and saws at the
@@ -428,6 +429,7 @@ function setStatus(text) {
 
 async function main() {
   roomEl.textContent = code || '—';
+  const chat = mountChat({ room: code, name: nick, playerId });
   requestAnimationFrame(frame);
 
   if (!/^[A-HJ-NP-Z2-9]{6}$/.test(code)) {
@@ -462,9 +464,15 @@ async function main() {
               ? 'Not allowed'
               : 'Offline',
       );
-      if (connected) connection.broadcast('hello', { name: nick });
+      if (connected) {
+        chat?.attach((event, data) => connection.broadcast(event, data));
+        connection.broadcast('hello', { name: nick });
+      } else {
+        chat?.detach();
+      }
     },
     onMessage(message) {
+      chat?.handle(message);
       if (message.type !== 'broadcast') return;
       if (message.userId === playerId) return;
       const data = message.data || {};

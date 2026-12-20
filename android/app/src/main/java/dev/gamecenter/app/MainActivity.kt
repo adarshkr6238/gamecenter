@@ -6,7 +6,9 @@ import android.content.Intent
 import android.graphics.Color
 import android.net.Uri
 import android.os.Bundle
+import android.view.View
 import android.view.ViewGroup
+import android.webkit.PermissionRequest
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
 import android.webkit.WebView
@@ -15,11 +17,13 @@ import android.webkit.WebViewClient
 /**
  * Thin shell around the GameCenter web app. The app loads the Sites origin so
  * catalogue, rooms and matches stay in one origin (required for realtime
- * tickets). External links open in the system browser.
+ * tickets).
  */
 class MainActivity : Activity() {
 
     private lateinit var web: WebView
+    private var customView: View? = null
+    private var customCallback: WebChromeClient.CustomViewCallback? = null
 
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -35,7 +39,32 @@ class MainActivity : Activity() {
             settings.domStorageEnabled = true
             settings.databaseEnabled = true
             settings.mediaPlaybackRequiresUserGesture = false
-            webChromeClient = WebChromeClient()
+            settings.setSupportMultipleWindows(false)
+            webChromeClient = object : WebChromeClient() {
+                // The page full screen button asks for this view.
+                override fun onShowCustomView(view: View, callback: CustomViewCallback) {
+                    if (customView != null) {
+                        callback.onCustomViewHidden()
+                        return
+                    }
+                    customView = view
+                    customCallback = callback
+                    (window.decorView as ViewGroup).addView(
+                        view,
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                    )
+                    goImmersive(true)
+                }
+
+                override fun onHideCustomView() = exitCustomView()
+
+                // Voice chat needs the microphone. Video is refused.
+                override fun onPermissionRequest(request: PermissionRequest) {
+                    val audio = request.resources.filter { it == PermissionRequest.RESOURCE_AUDIO_CAPTURE }
+                    if (audio.isEmpty()) request.deny() else request.grant(audio.toTypedArray())
+                }
+            }
             webViewClient = object : WebViewClient() {
                 override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
                     val url = request.url
@@ -50,8 +79,32 @@ class MainActivity : Activity() {
         setContentView(web)
     }
 
+    private fun exitCustomView() {
+        customView?.let { (window.decorView as ViewGroup).removeView(it) }
+        customView = null
+        customCallback?.onCustomViewHidden()
+        customCallback = null
+        goImmersive(false)
+    }
+
+    private fun goImmersive(on: Boolean) {
+        @Suppress("DEPRECATION")
+        window.decorView.systemUiVisibility = if (on) {
+            View.SYSTEM_UI_FLAG_FULLSCREEN or
+                View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or
+                View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY or
+                View.SYSTEM_UI_FLAG_LAYOUT_STABLE
+        } else {
+            View.SYSTEM_UI_FLAG_VISIBLE
+        }
+    }
+
     @Deprecated("Deprecated in Java")
     override fun onBackPressed() {
+        if (customView != null) {
+            exitCustomView()
+            return
+        }
         if (web.canGoBack()) web.goBack() else super.onBackPressed()
     }
 
