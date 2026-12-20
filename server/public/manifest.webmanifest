@@ -1,0 +1,24 @@
+{
+  "name": "GameCenter",
+  "short_name": "GameCenter",
+  "description": "Play online two-player games with a friend.",
+  "id": "/",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "display_override": ["fullscreen", "standalone", "minimal-ui"],
+  "orientation": "any",
+  "background_color": "#0d1117",
+  "theme_color": "#0d1117",
+  "categories": ["games", "entertainment"],
+  "lang": "en",
+  "icons": [
+    { "src": "/icon.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "shortcuts": [
+    { "name": "Devil Run", "short_name": "Devil Run", "url": "/play/devil.html" },
+    { "name": "Snake", "short_name": "Snake", "url": "/play/snake.html" }
+  ]
+}

@@ -1,7 +1,13 @@
 # GameCenter
 
-A small Android game center. The app is a thin Android shell. The catalogue,
-rooms and online matches run on a Freebuff Sites Worker (free plan).
+A small game center that runs on Android, iPhone/iPad, Windows, macOS and Linux.
+It is one web app, so every platform gets the same games.
+
+- **Android:** the APK is a thin WebView shell.
+- **iPhone/iPad, Windows, macOS, Linux:** open the site and tap **Install**. The
+  page then runs as its own app, in full screen, and works offline for the menu.
+
+The catalogue, rooms and online matches run on a Freebuff Sites Worker (free plan).
 
 **Status:** early prototype. Two online games (Devil Run, Tap Duel), one offline
 game (Snake), room codes, text chat and voice chat work on the production site.
@@ -40,6 +46,15 @@ There is **no LAN mode**. A match needs the internet.
 
 ### Page features
 
+- An **Install** button sits in the top bar. On Chromium browsers (Chrome, Edge,
+  Brave on any OS) it opens the system install dialog. On iOS Safari there is no
+  such dialog, so the button shows the steps: Share, then Add to Home Screen.
+- The site is a Progressive Web App: `/manifest.webmanifest` sets the name,
+  colours and icons, and `/sw.js` keeps the menu and the game pages offline.
+  The cache answers only when the network fails, so a new deploy shows at once.
+- Desktop input works too: Devil Run uses the arrow keys or A/D and Space, and
+  Snake uses the arrow keys. The touch buttons stay for phones.
+
 - A back button sits at the top left of every page.
 - The square button on the right toggles full screen. In the APK, the page asks
   the Android shell for the real full screen view.
@@ -76,6 +91,15 @@ npx wrangler dev --local -c wrangler.jsonc --inspector-port 9229
 
 Deploy with the Sites tool and `deploy.manifest.json`. Preview and production each
 need their own D1 database named `DB`.
+
+## Install on other platforms
+
+- Android phone: install the APK, or open the site in Chrome and install it.
+- iPhone/iPad: open the site in Safari, tap Share, then Add to Home Screen.
+- Windows, macOS, Linux: open the site in Chrome or Edge and click the install
+  icon in the address bar. The app opens in its own window.
+
+The installed app needs internet for online games. Snake works offline.
 
 ## Build the APK
 

@@ -21,6 +21,7 @@ public class MakeIcons {
             ImageIO.write(resize(src, size), "png", new File(dir, "ic_launcher_round.png"));
         }
         ImageIO.write(resize(src, 192), "png", new File("server/public/icon.png"));
+        ImageIO.write(resize(src, 512), "png", new File("server/public/icon-512.png"));
         ImageIO.write(resize(src, 512), "png", new File("logo-512.png"));
         System.out.println("icons written");
     }
