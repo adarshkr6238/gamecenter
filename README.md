@@ -3,9 +3,9 @@
 A small Android game center. The app is a thin Android shell. The catalogue,
 rooms and online matches run on a Freebuff Sites Worker (free plan).
 
-**Status:** early prototype. One online game (Tap Duel), one offline game (Snake),
-room codes and live chat work on the production site. Sign-in, game uploads and the
-admin dashboard are not built yet.
+**Status:** early prototype. Two online games (Devil Run, Tap Duel), one offline
+game (Snake), room codes and live chat work on the production site. Sign-in, game
+uploads and the admin dashboard are not built yet.
 
 - Backend: https://gamecenter-f48oo8.freebuff.site
 - APK: https://github.com/adarshkr6238/gamecenter/releases/latest
@@ -35,6 +35,16 @@ There is **no LAN mode**. A match needs the internet.
    connections and each message is at most 16 KiB.
 5. WebRTC (with STUN) is scaffolded at `GET /api/ice` but not used by any game
    yet. Without TURN, some networks cannot connect peer to peer.
+
+### Devil Run
+
+A two-player trap platformer in the style of a rage platformer. It is an original
+level and art, not a copy of any existing game.
+
+- Both players run the same level at the same time and see each other.
+- Spikes, crushers, vanishing floor, a saw and a ceiling trap move on a clock
+  cycle. The two clients sync their clocks, so both see the same trap state.
+- A hit sends you back to the start. The first player to touch the door wins.
 
 ## Free plan limits that shape the design
 

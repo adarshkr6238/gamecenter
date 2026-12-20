@@ -50,21 +50,22 @@ async function ensureSchema(env) {
       joined_at INTEGER NOT NULL, last_seen INTEGER NOT NULL,
       PRIMARY KEY (room_code, player_id))`),
   ]);
-  const { count } = await env.DB.prepare('SELECT COUNT(*) AS count FROM games').first();
-  if (count === 0) {
-    await env.DB.batch([
-      env.DB.prepare(
-        `INSERT INTO games (id, slug, title, description, kind, url, min_players, max_players, online, sort_order, created_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      ).bind('g_duel', 'tap-duel', 'Tap Duel', 'Tap faster than your friend. Online, 2 players, one room code.',
-        'local', '/play/tap-duel.html', 2, 2, 1, 10, Date.now()),
-      env.DB.prepare(
-        `INSERT INTO games (id, slug, title, description, kind, url, min_players, max_players, online, sort_order, created_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      ).bind('g_snake', 'snake', 'Snake', 'Classic snake. Single player, offline.',
-        'local', '/play/snake.html', 1, 1, 0, 20, Date.now()),
-    ]);
-  }
+  // INSERT OR IGNORE keeps the catalogue current on an existing database, so a
+  // new game appears without a migration.
+  const seed = env.DB.prepare(
+    `INSERT OR IGNORE INTO games (id, slug, title, description, kind, url, min_players, max_players, online, sort_order, created_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+  );
+  await env.DB.batch([
+    seed.bind('g_devil', 'devil-run', 'Devil Run',
+      'Trap platformer for two players. One deadly level; the first to the door wins.',
+      'local', '/play/devil.html', 2, 2, 1, 5, Date.now()),
+    seed.bind('g_duel', 'tap-duel', 'Tap Duel',
+      'Tap faster than your friend. Online, 2 players, one room code.',
+      'local', '/play/tap-duel.html', 2, 2, 1, 10, Date.now()),
+    seed.bind('g_snake', 'snake', 'Snake', 'Classic snake. Single player, offline.',
+      'local', '/play/snake.html', 1, 1, 0, 20, Date.now()),
+  ]);
   schemaReady = true;
 }
 

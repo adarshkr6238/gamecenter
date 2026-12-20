@@ -84,15 +84,14 @@ async function renderHome() {
           <h3>${esc(game.title)} ${game.online ? '<span class="badge on">online</span>' : ''}</h3>
           <p>${esc(game.description)}</p>
         </div>
-        <button type="button" data-slug="${esc(game.slug)}" data-online="${game.online}">${game.online ? 'Host' : 'Play'}</button>
+        <button type="button" data-slug="${esc(game.slug)}" data-online="${game.online}" data-url="${esc(game.url)}">${game.online ? 'Host' : 'Play'}</button>
       </article>`,
       )
       .join('');
     list.querySelectorAll('button[data-slug]').forEach((button) => {
       button.onclick = () => {
-        const slug = button.dataset.slug;
-        if (button.dataset.online === '1') createRoom(slug);
-        else window.location.href = `/play/${slug === 'snake' ? 'snake' : 'tap-duel'}.html`;
+        if (button.dataset.online === '1') createRoom(button.dataset.slug);
+        else window.location.href = button.dataset.url;
       };
     });
   } catch (error) {
