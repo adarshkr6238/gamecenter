@@ -15,7 +15,7 @@ android {
         versionName = "0.1.0"
 
         // Change this one value to point the app at production or a preview.
-        buildConfigField("String", "SITE_URL", "\"https://gamecenter-f48oo8-preview.freebuff.site\"")
+        buildConfigField("String", "SITE_URL", "\"https://gamecenter-f48oo8.freebuff.site\"")
     }
 
     buildFeatures {

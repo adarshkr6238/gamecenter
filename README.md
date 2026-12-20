@@ -4,8 +4,11 @@ A small Android game center. The app is a thin Android shell. The catalogue,
 rooms and online matches run on a Freebuff Sites Worker (free plan).
 
 **Status:** early prototype. One online game (Tap Duel), one offline game (Snake),
-room codes and live chat work on the preview site. Sign-in, game uploads and the
+room codes and live chat work on the production site. Sign-in, game uploads and the
 admin dashboard are not built yet.
+
+- Backend: https://gamecenter-f48oo8.freebuff.site
+- APK: https://github.com/adarshkr6238/gamecenter/releases/latest
 
 ## Layout
 
@@ -49,7 +52,8 @@ npx wrangler dev --local -c freebuff-realtime/wrangler.jsonc --inspector-port 92
 npx wrangler dev --local -c wrangler.jsonc --inspector-port 9229
 ```
 
-Deploy (preview) with the Sites tool and `deploy.manifest.json`.
+Deploy with the Sites tool and `deploy.manifest.json`. Preview and production each
+need their own D1 database named `DB`.
 
 ## Build the APK
 
@@ -62,7 +66,9 @@ gradle assembleDebug
 # android/app/build/outputs/apk/debug/app-debug.apk
 ```
 
-Change `SITE_URL` in `android/app/build.gradle.kts` to point at production.
+`SITE_URL` in `android/app/build.gradle.kts` points at production. Change that one
+value to test against a preview. The debug APK is signed with the debug key, so a
+phone needs "install unknown apps" turned on.
 
 ## Notes
 
