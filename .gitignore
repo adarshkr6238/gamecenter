@@ -10,3 +10,5 @@ shot-*.png
 .env.*
 .DS_Store
 wrangler.toml.bak
+
+android/.kotlin/

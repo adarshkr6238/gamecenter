@@ -100,8 +100,26 @@ input:focus { outline: 2px solid var(--accent-dark); }
 .iconbtn:active { background: var(--card); }
 .iconbtn.wide { width: auto; padding: 0 10px; font-size: 13px; }
 
-/* Full screen without the browser API: hide the page chrome. */
-body.fs-fallback .topbar,
+/* The three-dot menu holds back, chat, full screen and install. */
+.menu {
+  position: fixed; top: 58px; right: 12px; z-index: 40;
+  min-width: 190px; display: grid; gap: 2px;
+  background: var(--card); border: 1px solid var(--line); border-radius: 14px;
+  padding: 6px; box-shadow: 0 12px 32px rgba(0, 0, 0, 0.5);
+}
+.menu[hidden] { display: none; }
+.menu .menu-item {
+  width: 100%; display: block; text-align: left; text-decoration: none;
+  background: transparent; color: var(--text); border: 0; border-radius: 10px;
+  padding: 11px 12px; font-size: 15px; font-weight: 500;
+}
+.menu .menu-item:active, .menu .menu-item:hover { background: #1d2633; }
+
+/* Full screen without the browser API: hide the page chrome, keep the menu. */
+body.fs-fallback .topbar { position: fixed; top: 0; right: 0; left: auto; background: transparent; border: 0; padding: 6px; z-index: 41; }
+body.fs-fallback .tb-left,
+body.fs-fallback #status,
+body.fs-fallback #profile { display: none; }
 body.fs-fallback .foot { display: none; }
 body.fs-fallback .view { padding: 0; max-width: none; }
 
@@ -116,6 +134,19 @@ input, textarea, .msgs, .chat, .code {
   -webkit-user-select: text;
   user-select: text;
   -webkit-touch-callout: default;
+}
+
+/* A wide, short screen is a phone on its side. Keep the header small. */
+@media (orientation: landscape) and (max-height: 620px) {
+  .topbar { padding: 6px 10px; gap: 8px; }
+  .brand { font-size: 16px; }
+  .iconbtn { width: 34px; height: 34px; font-size: 16px; }
+  .view { padding: 8px 10px; max-width: none; }
+  .menu { top: 46px; }
+  h1 { font-size: 18px; margin: 0 0 6px; }
+  h2 { font-size: 15px; margin: 10px 0 6px; }
+  .muted { font-size: 13px; }
+  .dock { max-height: 100dvh; }
 }
 
 /* ---------- chat dock ---------- */

@@ -50,8 +50,17 @@ There is **no LAN mode**. A match needs the internet.
    that the player is a member of that room in D1.
 5. The Sites realtime room carries presence and game events. A room holds 32
    connections and each message is at most 16 KiB.
-6. Voice chat is WebRTC with STUN only (`GET /api/ice`). Without TURN, some
-   mobile networks cannot connect peer to peer; both players then hear nothing.
+6. Voice chat is WebRTC. `GET /api/ice` returns STUN plus a TURN relay, so two
+   phones on strict mobile networks can still hear each other.
+   - With the Sites secrets `TURN_KEY_ID` and `TURN_KEY_API_TOKEN`, the Worker
+     makes short-lived Cloudflare TURN credentials. The key never reaches the
+     phone. Make the key in the Cloudflare dashboard under Realtime > TURN
+     Server.
+   - Without those secrets it uses the free shared relay of the Open Relay
+     Project (`openrelay.metered.ca`, 20 GB a month).
+   - Fallbacks: if the direct path fails, the clients retry over the relay. If
+     that fails too, the chat panel says so and text chat keeps working on any
+     network. Text chat uses the realtime room, not voice.
 
 The APK loads the production site, so it speaks to the same Worker, the same D1
 rooms and the same realtime rooms as a browser. One player can use the APK and
@@ -59,22 +68,22 @@ the other can use a browser; no extra setup is needed.
 
 ### Page features
 
-- An **Install** button sits in the top bar. On Chromium browsers (Chrome, Edge,
-  Brave on any OS) it opens the system install dialog. On iOS Safari there is no
-  such dialog, so the button shows the steps: Share, then Add to Home Screen.
+- Every page keeps one control at the top right: the three-dot **⋮** button.
+  **Back**, **Chat**, **Full screen** and **Install** are inside it, so the top
+  bar stays clear for the game.
+- The games run in landscape or reverse landscape. The installed app and the
+  APK lock the screen to landscape; a browser tab follows the phone.
 - The site is a Progressive Web App: `/manifest.webmanifest` sets the name,
   colours and icons, and `/sw.js` keeps the menu and the game pages offline.
   The cache answers only when the network fails, so a new deploy shows at once.
 - Desktop input works too: Devil Run uses the arrow keys or A/D and Space, and
   Snake uses the arrow keys. The touch buttons stay for phones.
-
-- A back button sits at the top left of every page.
-- The square button on the right toggles full screen. In the APK, the page asks
-  the Android shell for the real full screen view.
+- **Full screen** asks for the real full screen view, then tries to lock the
+  screen to landscape. A browser that refuses keeps its own shape.
 - Long press on a button or a game board does not open the copy/paste menu. Text
   in a chat message or an input stays selectable.
-- The Chat button opens a panel with text chat and a microphone button. Chat uses
-  the same realtime socket as the game, so the two never compete.
+- **Chat** opens a panel with text chat and a microphone button. Chat uses the
+  same realtime socket as the game, so the two never compete.
 
 ### WormZone
 
@@ -110,7 +119,8 @@ player's score. The first player to 50 taps wins.
 - 100,000 Worker requests per day, 10 ms CPU per request.
 - D1: 500 MB per database, 100,000 rows written per day.
 - Realtime: 16 KiB messages, 32 connections per room, 128 per environment.
-- No TURN relay included. STUN only for now.
+- TURN: free with Cloudflare Realtime only when it is used with the SFU;
+  otherwise it is billed per GB. The default here is the free Open Relay relay.
 
 ## Run and deploy
 

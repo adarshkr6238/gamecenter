@@ -47,6 +47,24 @@
       }
       #overlay.on { display: grid; }
       #overlay .card { max-width: 340px; width: 100%; text-align: center; }
+      /* A phone on its side: board on the left, controls on the right. */
+      @media (orientation: landscape) and (max-height: 620px) {
+        .wrap {
+          grid-template-columns: minmax(0, 1fr) 190px;
+          grid-template-areas: "board hud" "board players" "board pad" "board fire" "board help";
+          align-items: start; min-width: 0;
+        }
+        .wrap > * { min-width: 0; }
+        canvas { grid-area: board; width: 100%; max-width: min(100%, calc((100dvh - 58px) * 1.7778)); }
+        .hud { grid-area: hud; flex-wrap: wrap; gap: 2px; font-size: 12px; line-height: 1.3; }
+        .hud span { white-space: nowrap; }
+        .players { grid-area: players; grid-template-columns: 1fr; align-content: start; }
+        .pcard { font-size: 12px; padding: 6px 8px; }
+        .pad { grid-area: pad; grid-template-columns: repeat(2, 1fr); }
+        .pad button { height: 40px; font-size: 18px; padding: 0; }
+        #fire { grid-area: fire; height: 50px; }
+        .wrap > p { grid-area: help; display: none; }
+      }
     </style>
   </head>
   <body>

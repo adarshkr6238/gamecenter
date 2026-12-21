@@ -32,6 +32,19 @@
       }
       #overlay.on { display: grid; }
       #overlay .card { max-width: 340px; width: 100%; text-align: center; }
+      /* A phone on its side: board on the left, pad on the right. */
+      @media (orientation: landscape) and (max-height: 620px) {
+        .wrap {
+          grid-template-columns: minmax(0, 1fr) 170px;
+          grid-template-areas: "board hud" "board pad";
+          align-items: start;
+        }
+        canvas { grid-area: board; width: 100%; max-width: min(100%, calc((100dvh - 58px) * 1.7778)); }
+        .hud { grid-area: hud; flex-direction: column; align-items: flex-start; gap: 4px; }
+        .pad { grid-area: pad; flex-direction: column; }
+        .pad button { height: 46px; }
+        .wrap > p { display: none; }
+      }
     </style>
   </head>
   <body>

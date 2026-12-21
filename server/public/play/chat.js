@@ -8,13 +8,13 @@ export function mountChat({ room, name, playerId }) {
   const code = (room || '').toUpperCase();
   if (!/^[A-HJ-NP-Z2-9]{6}$/.test(code)) return null;
 
-  const bar = document.querySelector('.topbar .tb-right') || document.querySelector('.topbar');
+  // The chat button lives in the three-dot menu, next to Back and Full screen.
   const chatBtn = document.createElement('button');
   chatBtn.type = 'button';
-  chatBtn.className = 'iconbtn wide';
   chatBtn.id = 'chatBtn';
   chatBtn.textContent = 'Chat';
-  bar.appendChild(chatBtn);
+  if (window.gcMenu) window.gcMenu.add(chatBtn);
+  else (document.querySelector('.topbar .tb-right') || document.querySelector('.topbar')).appendChild(chatBtn);
 
   const dock = document.createElement('section');
   dock.className = 'dock';
@@ -27,7 +27,7 @@ export function mountChat({ room, name, playerId }) {
       </div>
     </div>
     <div class="msgs" id="msgs"></div>
-    <p class="hint" id="hint">Text is always on. Voice needs the microphone. Headphones stop the echo.</p>
+    <p class="hint" id="hint">Text is always on. Voice needs the microphone. A relay carries voice when the phones cannot reach each other.</p>
     <div class="row">
       <input id="chatText" maxlength="120" placeholder="Say something" />
       <button id="chatSend" type="button">Send</button>
@@ -47,11 +47,16 @@ export function mountChat({ room, name, playerId }) {
   let peerId = null;
   let remoteAudio = null;
   let iceServers = [{ urls: ['stun:stun.cloudflare.com:3478', 'stun:stun.l.google.com:19302'] }];
+  let relayKind = '';
+  let retries = 0;
 
+  // The Worker hands out STUN plus a TURN relay. Direct phone to phone comes
+  // first; the relay takes over when that path is blocked.
   fetch('/api/ice')
     .then((response) => response.json())
     .then((body) => {
       if (Array.isArray(body?.result?.iceServers) && body.result.iceServers.length) iceServers = body.result.iceServers;
+      relayKind = String(body?.result?.relay || '');
     })
     .catch(() => {});
 
@@ -103,7 +108,30 @@ export function mountChat({ room, name, playerId }) {
       remoteAudio = audio;
       say('Voice connected.');
     };
+    pc.onconnectionstatechange = () => {
+      if (!pc) return;
+      if (pc.connectionState === 'failed') retryWithRelay();
+      if (pc.connectionState === 'connected') say('Voice connected.');
+    };
     return pc;
+  }
+
+  // Fallback one: ask the browser for a new connection over the relay.
+  // Fallback two: keep the microphone on but say that text chat still works.
+  async function retryWithRelay() {
+    if (!pc || !micStream) return;
+    if (retries >= 2) {
+      say('Voice did not connect. Use text chat. Text works on any network.');
+      return;
+    }
+    retries += 1;
+    say('Voice failed. Trying again over the relay…');
+    try {
+      await pc.setLocalDescription(await pc.createOffer({ iceRestart: true }));
+      send('voice-offer', { to: peerId, sdp: pc.localDescription });
+    } catch {
+      say('Voice did not connect. Use text chat. Text works on any network.');
+    }
   }
 
   async function offerTo(theirId) {
@@ -143,6 +171,7 @@ export function mountChat({ room, name, playerId }) {
       return;
     }
     micOn = true;
+    retries = 0;
     micBtn.textContent = 'Voice: on';
     micBtn.classList.add('on');
     send('voice-join', {});
@@ -176,6 +205,7 @@ export function mountChat({ room, name, playerId }) {
   }
 
   chatBtn.onclick = () => {
+    if (window.gcMenu) window.gcMenu.close();
     dock.classList.toggle('on');
     if (dock.classList.contains('on')) input.focus();
   };

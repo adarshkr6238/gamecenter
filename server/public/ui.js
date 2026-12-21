@@ -1,19 +1,109 @@
-// Shared page helpers: full screen, install, offline shell and the long-press guard.
+// Shared page helpers: the three-dot menu, full screen, install, offline shell
+// and the long-press guard.
+// Every page keeps one control at the top right: the three-dot button. Back,
+// chat, full screen and install sit inside it.
+
+// ---------------------------------------------------------------- menu
+
+const menuPanel = document.createElement('nav');
+menuPanel.id = 'gcmenu';
+menuPanel.className = 'menu';
+menuPanel.hidden = true;
+document.body.appendChild(menuPanel);
+
+const menuBtn = document.createElement('button');
+menuBtn.type = 'button';
+menuBtn.id = 'menuBtn';
+menuBtn.className = 'iconbtn';
+menuBtn.textContent = '⋮';
+menuBtn.setAttribute('aria-label', 'Menu');
+menuBtn.setAttribute('aria-haspopup', 'true');
+menuBtn.setAttribute('aria-expanded', 'false');
+
+const topbar = document.querySelector('.topbar');
+if (topbar) (topbar.querySelector('.tb-right') || topbar).appendChild(menuBtn);
+
+const closeMenu = () => {
+  menuPanel.hidden = true;
+  menuBtn.setAttribute('aria-expanded', 'false');
+};
+const openMenu = () => {
+  menuPanel.hidden = false;
+  menuBtn.setAttribute('aria-expanded', 'true');
+};
+
+menuBtn.onclick = (event) => {
+  event.stopPropagation();
+  if (menuPanel.hidden) openMenu();
+  else closeMenu();
+};
+
+document.addEventListener('click', (event) => {
+  if (menuPanel.hidden) return;
+  if (menuPanel.contains(event.target) || event.target === menuBtn) return;
+  closeMenu();
+});
+
+addEventListener('keydown', (event) => {
+  if (event.key === 'Escape') closeMenu();
+});
+
+function addMenuItem(node) {
+  node.classList.add('menu-item');
+  menuPanel.appendChild(node);
+  return node;
+}
+
+window.gcMenu = {
+  add: addMenuItem,
+  action(label, onSelect, id) {
+    const item = document.createElement('button');
+    item.type = 'button';
+    if (id) item.id = id;
+    item.textContent = label;
+    item.onclick = () => {
+      closeMenu();
+      onSelect();
+    };
+    return addMenuItem(item);
+  },
+  close: closeMenu,
+};
+
+// The back link leaves the top bar and becomes a menu item with a word on it.
+for (const link of document.querySelectorAll('.topbar .tb-left .iconbtn')) {
+  link.textContent = '‹ Back';
+  addMenuItem(link);
+}
+
+// ---------------------------------------------------------------- full screen
 
 const fsBtn = document.querySelector('#fs');
 const isFs = () => Boolean(document.fullscreenElement || document.webkitFullscreenElement);
 
+// A phone that allows only one screen shape gets landscape for the games.
+async function lockLandscape(on) {
+  try {
+    if (on) {
+      if (screen.orientation?.lock) await screen.orientation.lock('landscape');
+    } else if (screen.orientation?.unlock) {
+      screen.orientation.unlock();
+    }
+  } catch {
+    // A browser that refuses keeps its own shape.
+  }
+}
+
 function paintFs() {
   if (!fsBtn) return;
   const on = isFs() || document.body.classList.contains('fs-fallback');
-  fsBtn.textContent = on ? '⤢' : '⛶';
-  fsBtn.setAttribute('aria-label', on ? 'Exit full screen' : 'Full screen');
-  fsBtn.title = on ? 'Exit full screen' : 'Full screen';
+  fsBtn.textContent = on ? 'Exit full screen' : 'Full screen';
 }
 
 async function toggleFullScreen() {
   if (document.body.classList.contains('fs-fallback')) {
     document.body.classList.remove('fs-fallback');
+    lockLandscape(false);
     paintFs();
     return;
   }
@@ -22,9 +112,11 @@ async function toggleFullScreen() {
   try {
     if (isFs()) {
       await (document.exitFullscreen || document.webkitExitFullscreen).call(document);
+      lockLandscape(false);
     } else {
       if (!request) throw new Error('no full screen');
       await request.call(root);
+      lockLandscape(true);
     }
   } catch {
     // Some WebViews refuse the browser API. Hide the page chrome instead.
@@ -34,7 +126,12 @@ async function toggleFullScreen() {
 }
 
 if (fsBtn) {
-  fsBtn.addEventListener('click', toggleFullScreen);
+  fsBtn.textContent = 'Full screen';
+  addMenuItem(fsBtn);
+  fsBtn.onclick = () => {
+    closeMenu();
+    toggleFullScreen();
+  };
   document.addEventListener('fullscreenchange', paintFs);
   document.addEventListener('webkitfullscreenchange', paintFs);
   paintFs();
@@ -75,11 +172,9 @@ const isChromium = /Chrome\/|Chromium\/|Edg\//.test(navigator.userAgent) && !/OP
 const installBtn = document.createElement('button');
 installBtn.type = 'button';
 installBtn.id = 'install';
-installBtn.className = 'iconbtn wide';
 installBtn.textContent = 'Install';
 installBtn.hidden = true;
-const rightBar = document.querySelector('.topbar .tb-right');
-if (rightBar) rightBar.insertBefore(installBtn, rightBar.firstChild);
+addMenuItem(installBtn);
 
 let installPrompt = null;
 
@@ -111,6 +206,7 @@ addEventListener('appinstalled', () => {
 if ((isIos || isChromium) && !standalone()) installBtn.hidden = false;
 
 installBtn.addEventListener('click', async () => {
+  closeMenu();
   if (installPrompt) {
     installPrompt.prompt();
     await installPrompt.userChoice.catch(() => null);

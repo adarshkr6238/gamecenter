@@ -200,13 +200,56 @@ async function ticket(code, request, env) {
   return json(value);
 }
 
-function ice() {
-  // STUN is free. TURN credentials are added when a relay key is configured.
+// Voice chat needs a relay (TURN) when two phones cannot reach each other.
+// The Worker makes short-lived TURN credentials, so no key reaches the phone.
+// TURN_KEY_ID and TURN_KEY_API_TOKEN are Sites secrets from the Cloudflare
+// dashboard (Realtime > TURN Server). Without them we use the free public
+// relay of the Open Relay Project.
+async function turnServers(env) {
+  const relays = [];
+  if (env.TURN_KEY_ID && env.TURN_KEY_API_TOKEN) {
+    try {
+      const response = await fetch(
+        `https://rtc.live.cloudflare.com/v1/turn/keys/${env.TURN_KEY_ID}/credentials/generate-ice-servers`,
+        {
+          method: 'POST',
+          headers: {
+            authorization: `Bearer ${env.TURN_KEY_API_TOKEN}`,
+            'content-type': 'application/json',
+          },
+          body: JSON.stringify({ ttl: 86400 }),
+        },
+      );
+      const body = await response.json().catch(() => null);
+      const list = body?.iceServers;
+      if (Array.isArray(list)) relays.push(...list);
+      else if (list?.urls) relays.push(list);
+    } catch {
+      // A relay that cannot be made must not stop STUN.
+    }
+  }
+  if (!relays.length) {
+    // No key, so use the shared free relay. It needs no account, but it is
+    // shared with everyone else, so it can refuse a busy connection.
+    relays.push({
+      urls: [
+        'turn:openrelay.metered.ca:80',
+        'turn:openrelay.metered.ca:443',
+        'turn:openrelay.metered.ca:443?transport=tcp',
+      ],
+      username: 'openrelayproject',
+      credential: 'openrelayproject',
+    });
+  }
+  return relays;
+}
+
+async function ice(env) {
+  const relays = await turnServers(env);
   return json({
     result: {
-      iceServers: [
-        { urls: ['stun:stun.cloudflare.com:3478', 'stun:stun.l.google.com:19302'] },
-      ],
+      iceServers: [{ urls: ['stun:stun.cloudflare.com:3478', 'stun:stun.l.google.com:19302'] }, ...relays],
+      relay: env.TURN_KEY_ID && env.TURN_KEY_API_TOKEN ? 'cloudflare' : 'openrelay',
     },
   });
 }
@@ -228,7 +271,7 @@ export default {
       await ensureSchema(env);
       if (path === '/api/health') return json({ result: 'ok' });
       if (path === '/api/games' && request.method === 'GET') return listGames(env);
-      if (path === '/api/ice' && request.method === 'GET') return ice();
+      if (path === '/api/ice' && request.method === 'GET') return ice(env);
       if (path === '/api/rooms' && request.method === 'POST') return createRoom(request, env);
       if (path === '/api/rooms' && request.method === 'GET') return listRooms(env);
 

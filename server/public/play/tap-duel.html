@@ -22,6 +22,15 @@
       .scores .card { flex: 1 1 120px; text-align: center; }
       .scores .card.on { border-color: var(--accent); }
       .big { font-size: 40px; font-weight: 800; margin: 0; }
+      /* A phone on its side: big tap area on the left, scores on the right. */
+      @media (orientation: landscape) and (max-height: 620px) {
+        .view { display: grid; grid-template-columns: minmax(0, 1fr) 220px; gap: 8px; align-items: start; }
+        .tap { grid-column: 1; grid-row: 1 / span 3; height: calc(100dvh - 80px); }
+        .scores { grid-column: 2; grid-row: 1; }
+        .view > p { grid-column: 2; grid-row: 2; margin: 0; }
+        #result { grid-column: 2; grid-row: 3; }
+        .big { font-size: 28px; }
+      }
     </style>
   </head>
   <body>
