@@ -162,6 +162,10 @@ input, textarea, .msgs, .chat, .code {
 .dock .hint { font-size: 12px; color: var(--muted); margin: 0; }
 .dock .row input { flex: 1; width: auto; }
 .mic.on { background: var(--accent); color: #04160d; border-color: var(--accent); }
+.dock .people { display: none; gap: 6px; max-height: 22vh; overflow-y: auto; }
+.dock .person { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 13px; }
+.dock .person .pname { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dock .person .small { padding: 2px 8px; font-size: 12px; }
 
 /* ---------- install hint (iOS) ---------- */
 .installtip {

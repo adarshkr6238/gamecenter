@@ -1,5 +1,7 @@
-// Text chat and voice chat for a two-player room. It uses the game's realtime
-// connection, so a match holds one socket per player.
+// Text chat and voice chat for a room with any number of players. Voice is a
+// mesh: every player holds one WebRTC connection to every other player who
+// turned voice on. Signalling goes through the game's realtime connection, so a
+// match still holds one socket per player.
 
 const esc = (value) =>
   String(value).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -22,12 +24,14 @@ export function mountChat({ room, name, playerId }) {
     <div class="row" style="justify-content:space-between">
       <strong>Chat</strong>
       <div class="row">
-        <button id="micBtn" class="ghost mic" type="button">Voice: off</button>
+        <button id="voiceBtn" class="ghost mic" type="button">Voice: off</button>
+        <button id="micBtn" class="ghost mic" type="button" hidden>Mic: on</button>
         <button id="closeChat" class="ghost" type="button">Close</button>
       </div>
     </div>
+    <div class="people" id="people"></div>
     <div class="msgs" id="msgs"></div>
-    <p class="hint" id="hint">Text is always on. Voice needs the microphone. A relay carries voice when the phones cannot reach each other.</p>
+    <p class="hint" id="hint">Text is always on. Voice works for every player in the room. A relay carries voice when phones cannot reach each other.</p>
     <div class="row">
       <input id="chatText" maxlength="120" placeholder="Say something" />
       <button id="chatSend" type="button">Send</button>
@@ -37,19 +41,20 @@ export function mountChat({ room, name, playerId }) {
   const msgs = dock.querySelector('#msgs');
   const hint = dock.querySelector('#hint');
   const input = dock.querySelector('#chatText');
+  const voiceBtn = dock.querySelector('#voiceBtn');
   const micBtn = dock.querySelector('#micBtn');
+  const people = dock.querySelector('#people');
 
   let sendRaw = () => false;
   let online = false;
-  let micOn = false;
   let micStream = null;
-  let pc = null;
-  let peerId = null;
-  let remoteAudio = null;
+  let micOn = false;
+  let micMuted = false;
+  /** One entry for each player who has voice on: their connection, mute state and audio. */
+  const peers = new Map();
+  const names = new Map();
   let iceServers = [{ urls: ['stun:stun.cloudflare.com:3478', 'stun:stun.l.google.com:19302'] }];
   let relayKind = '';
-  let retries = 0;
-  let peerRelay = false; // true when the current connection may use the relay only
 
   // The Worker hands out STUN plus a TURN relay. Direct phone to phone comes
   // first; a new connection over the relay takes over when that path is blocked.
@@ -87,121 +92,221 @@ export function mountChat({ room, name, playerId }) {
     msgs.scrollTop = msgs.scrollHeight;
   }
 
-  // ------------------------------------------------------------ voice (WebRTC)
+  // ------------------------------------------------------------ names
 
-  function closePeer(quiet) {
-    if (pc) {
-      pc.onicecandidate = pc.ontrack = pc.onconnectionstatechange = null;
-      try {
-        pc.close();
-      } catch {}
-    }
-    pc = null;
-    peerRelay = false;
-    peerId = null;
-    if (remoteAudio) {
-      remoteAudio.srcObject = null;
-      remoteAudio = null;
-    }
-    if (micOn && !quiet) say('Voice on. Waiting for the other player.');
+  function rememberName(id, value) {
+    if (!id || !value) return;
+    names.set(id, String(value).slice(0, 20));
   }
 
-  function ensurePeer(theirId, relay) {
-    if (pc && peerId === theirId && peerRelay === relay) return pc;
-    // A new connection is needed: the relay-only setting cannot be changed on
-    // an old connection, so close it and make a new one.
-    closePeer(true);
-    peerId = theirId;
-    peerRelay = !!relay;
-    pc = new RTCPeerConnection(peerConfig(peerRelay));
+  function nameOf(id) {
+    return names.get(id) || `Player ${String(id).slice(0, 4)}`;
+  }
+
+  // ------------------------------------------------------------ voice list
+
+  function peerRow(id) {
+    if (!id || id === playerId) return null;
+    let peer = peers.get(id);
+    if (!peer) {
+      peer = { id, pc: null, relay: false, retries: 0, audio: null, muted: false, micOff: false };
+      peers.set(id, peer);
+    }
+    return peer;
+  }
+
+  function paint() {
+    const list = [...peers.values()];
+    people.style.display = list.length ? 'grid' : 'none';
+    people.textContent = '';
+    for (const peer of list) {
+      const row = document.createElement('div');
+      row.className = 'person';
+      const label = document.createElement('span');
+      label.className = 'pname';
+      label.textContent = peer.micOff ? `${nameOf(peer.id)} (mic off)` : nameOf(peer.id);
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'ghost small';
+      btn.textContent = peer.muted ? 'Unmute' : 'Mute';
+      btn.setAttribute('aria-label', `${peer.muted ? 'Unmute' : 'Mute'} ${nameOf(peer.id)}`);
+      btn.onclick = () => {
+        peer.muted = !peer.muted;
+        if (peer.audio) peer.audio.muted = peer.muted;
+        paint();
+      };
+      row.append(label, btn);
+      people.appendChild(row);
+    }
+    voiceBtn.textContent = micOn ? `Voice: on (${list.length + 1})` : 'Voice: off';
+    voiceBtn.classList.toggle('on', micOn);
+    micBtn.hidden = !micOn;
+    micBtn.textContent = micMuted ? 'Mic: muted' : 'Mic: on';
+    micBtn.classList.toggle('on', micOn && !micMuted);
+  }
+
+  // ------------------------------------------------------------ voice (WebRTC)
+
+  function dropConnection(peer) {
+    if (peer.pc) {
+      peer.pc.onicecandidate = peer.pc.ontrack = peer.pc.onconnectionstatechange = null;
+      try {
+        peer.pc.close();
+      } catch {}
+    }
+    peer.pc = null;
+    peer.relay = false;
+    peer.retries = 0;
+    if (peer.timer) clearTimeout(peer.timer);
+    peer.timer = null;
+    if (peer.audio) {
+      peer.audio.srcObject = null;
+      peer.audio = null;
+    }
+  }
+
+  function dropPeer(id) {
+    const peer = peers.get(id);
+    if (!peer) return;
+    dropConnection(peer);
+    peers.delete(id);
+    paint();
+  }
+
+  function ensurePeer(id, relay) {
+    const peer = peerRow(id);
+    if (!peer || !micStream) return null;
+    if (peer.pc && peer.relay === !!relay) return peer;
+    // The relay-only setting cannot be changed on an old connection, so close
+    // it and make a new one. The mute state of this player stays as it was.
+    const keepMuted = peer.muted;
+    const keepAudio = peer.audio;
+    dropConnection(peer);
+    if (keepAudio) keepAudio.srcObject = null;
+    peer.muted = keepMuted;
+    peer.relay = !!relay;
+    const pc = new RTCPeerConnection(peerConfig(peer.relay));
+    peer.pc = pc;
     for (const track of micStream.getTracks()) pc.addTrack(track, micStream);
     pc.onicecandidate = ({ candidate }) => {
-      if (candidate) send('voice-ice', { to: theirId, candidate });
+      if (candidate) send('voice-ice', { to: id, candidate });
     };
     pc.ontrack = ({ streams }) => {
+      if (peers.get(id) !== peer) return;
+      if (peer.audio) peer.audio.srcObject = null;
       const audio = new Audio();
       audio.autoplay = true;
       audio.srcObject = streams[0];
+      audio.muted = peer.muted;
       audio.play().catch(() => {});
-      remoteAudio = audio;
-      say('Voice connected.');
+      peer.audio = audio;
+      say(`Voice connected with ${nameOf(id)}.`);
+      paint();
     };
     pc.onconnectionstatechange = () => {
-      if (!pc) return;
-      if (pc.connectionState === 'failed') retryWithRelay();
-      if (pc.connectionState === 'connected') say(peerRelay ? 'Voice connected over the relay.' : 'Voice connected.');
+      if (peers.get(id) !== peer || peer.pc !== pc) return;
+      if (pc.connectionState === 'failed') retryPeer(id);
+      if (pc.connectionState === 'connected') {
+        peer.retries = 0;
+        if (peer.timer) clearTimeout(peer.timer);
+        peer.timer = null;
+        say(peer.relay ? `Voice with ${nameOf(id)} runs over the relay.` : `Voice connected with ${nameOf(id)}.`);
+      }
     };
-    return pc;
+    // A blocked path can stay in "new" and never say that it failed. Say it here.
+    if (peer.timer) clearTimeout(peer.timer);
+    peer.timer = setTimeout(() => {
+      if (peers.get(id) !== peer || peer.pc !== pc) return;
+      if (pc.connectionState === 'connected') return;
+      peer.retries = 2;
+      giveUp(id);
+    }, 20_000);
+    return peer;
   }
 
   // Fallback one: throw away the failed connection and make a new one that may
   // use the relay only. The direct path is not offered again.
-  // Fallback two: keep the microphone on but say that text chat still works.
-  function giveUp() {
-    say('Voice did not connect. Use text chat. Text works on any network.');
+  // Fallback two: keep voice on but say that text chat still works.
+  function giveUp(id) {
+    say(`Voice with ${nameOf(id)} did not connect. Text chat still works.`);
   }
 
-  async function retryWithRelay() {
-    if (!micStream || !peerId) return;
-    if (retries >= 2) {
-      giveUp();
-      return;
-    }
-    retries += 1;
-    if (!peerRelay && playerId > peerId) {
-      // Only the lower player id offers a voice call. Ask that player to start
-      // one over the relay.
-      say('Voice failed. Asking the other player for a relay call…');
-      send('voice-retry', { to: peerId });
-      return;
-    }
-    await beginRelayOffer(peerId);
-  }
-
-  async function beginRelayOffer(theirId) {
+  async function beginRelayOffer(id) {
     await iceReady;
-    if (!micStream || !theirId) return;
+    if (!micStream || !peers.has(id)) return;
     if (!turnOnly().length) {
-      giveUp();
+      giveUp(id);
       return;
     }
     say('Voice failed. Connecting over the relay…');
     try {
-      const peer = ensurePeer(theirId, true);
-      await peer.setLocalDescription(await peer.createOffer());
-      send('voice-offer', { to: theirId, sdp: peer.localDescription, relay: true });
+      const peer = ensurePeer(id, true);
+      if (!peer) return;
+      await peer.pc.setLocalDescription(await peer.pc.createOffer());
+      send('voice-offer', { to: id, sdp: peer.pc.localDescription, relay: true, name });
     } catch {
-      giveUp();
+      giveUp(id);
     }
   }
 
-  async function offerTo(theirId) {
+  async function retryPeer(id) {
+    const peer = peers.get(id);
+    if (!peer || !micStream) return;
+    if (peer.retries >= 2) {
+      giveUp(id);
+      return;
+    }
+    peer.retries += 1;
+    if (!peer.relay && playerId > id) {
+      // Only the lower player id offers. Ask that player to start a relay call.
+      say('Voice failed. Asking for a relay call…');
+      send('voice-retry', { to: id });
+      return;
+    }
+    await beginRelayOffer(id);
+  }
+
+  async function offerTo(id) {
     if (!micStream) return;
-    const peer = ensurePeer(theirId);
-    if (peer.localDescription) return;
+    const peer = peers.get(id) || peerRow(id);
+    if (!peer) return;
+    if (!peer.pc || peer.relay) ensurePeer(id, false);
+    const current = peers.get(id);
+    if (!current?.pc || current.pc.localDescription) return;
     try {
-      await peer.setLocalDescription(await peer.createOffer());
-      send('voice-offer', { to: theirId, sdp: peer.localDescription });
+      await current.pc.setLocalDescription(await current.pc.createOffer());
+      send('voice-offer', { to: id, sdp: current.pc.localDescription, name });
       say('Connecting voice…');
     } catch {
       say('Voice connection failed. Try again.');
     }
   }
 
-  async function acceptOffer(theirId, sdp, relay) {
+  async function acceptOffer(id, sdp, relay, theirName) {
     if (!micStream) return;
+    rememberName(id, theirName);
     if (relay) await iceReady;
-    const peer = ensurePeer(theirId, relay);
+    const peer = ensurePeer(id, relay);
+    if (!peer) return;
     try {
-      await peer.setRemoteDescription(sdp);
-      await peer.setLocalDescription(await peer.createAnswer());
-      send('voice-answer', { to: theirId, sdp: peer.localDescription });
+      await peer.pc.setRemoteDescription(sdp);
+      await peer.pc.setLocalDescription(await peer.pc.createAnswer());
+      send('voice-answer', { to: id, sdp: peer.pc.localDescription, name });
     } catch {
       say('Voice connection failed. Try again.');
     }
   }
 
-  async function startMic() {
+  // Both players know about each other. The lower player id makes the offer.
+  function maybeOffer(id) {
+    if (!micOn || !peers.has(id)) return;
+    if (playerId >= id) return;
+    const peer = peers.get(id);
+    if (peer.pc && (peer.pc.localDescription || peer.pc.remoteDescription)) return;
+    offerTo(id);
+  }
+
+  async function startVoice() {
     if (!navigator.mediaDevices?.getUserMedia) {
       say('This browser has no microphone access.');
       return;
@@ -213,21 +318,30 @@ export function mountChat({ room, name, playerId }) {
       return;
     }
     micOn = true;
-    retries = 0;
-    micBtn.textContent = 'Voice: on';
-    micBtn.classList.add('on');
-    send('voice-join', {});
-    say('Voice on. Waiting for the other player.');
+    micMuted = false;
+    send('voice-join', { name });
+    say('Voice on. Every player in the room can hear you.');
+    paint();
   }
 
-  function stopMic() {
+  function setMicMuted(muted) {
+    if (!micStream) return;
+    micMuted = muted;
+    for (const track of micStream.getAudioTracks()) track.enabled = !muted;
+    send('voice-mic', { muted });
+    paint();
+    say(muted ? 'Your mic is muted. Others still hear nothing from you.' : 'Your mic is on.');
+  }
+
+  function stopVoice() {
     send('voice-leave', {});
     micOn = false;
+    micMuted = false;
     if (micStream) micStream.getTracks().forEach((track) => track.stop());
     micStream = null;
-    closePeer();
-    micBtn.textContent = 'Voice: off';
-    micBtn.classList.remove('on');
+    for (const peer of [...peers.values()]) dropConnection(peer);
+    peers.clear();
+    paint();
     say('Voice off.');
   }
 
@@ -256,7 +370,8 @@ export function mountChat({ room, name, playerId }) {
   input.addEventListener('keydown', (event) => {
     if (event.key === 'Enter') sendText();
   });
-  micBtn.onclick = () => (micOn ? stopMic() : startMic());
+  voiceBtn.onclick = () => (micOn ? stopVoice() : startVoice());
+  micBtn.onclick = () => setMicMuted(!micMuted);
 
   function handle(message) {
     if (message.type !== 'broadcast') return;
@@ -265,43 +380,64 @@ export function mountChat({ room, name, playerId }) {
     const from = message.userId;
 
     if (message.event === 'chat') {
-      addLine(String(data.name || 'Player').slice(0, 20), String(data.text || '').slice(0, 120));
+      rememberName(from, data.name);
+      addLine(nameOf(from), String(data.text || '').slice(0, 120));
+      paint();
       return;
     }
     if (message.event === 'voice-join') {
       if (!micOn) return;
-      if (playerId < from) offerTo(from);
-      else send('voice-ready', {});
+      rememberName(from, data.name);
+      peerRow(from);
+      // Answer with my own name, so the new player can name me. The lower id
+      // then makes the offer, whichever of us joined last.
+      send('voice-here', { to: from, name });
+      paint();
+      maybeOffer(from);
       return;
     }
-    if (message.event === 'voice-ready') {
-      if (micOn && playerId < from) offerTo(from);
+    if (message.event === 'voice-here') {
+      if (!micOn || data.to !== playerId) return;
+      rememberName(from, data.name);
+      peerRow(from);
+      paint();
+      maybeOffer(from);
       return;
     }
     if (message.event === 'voice-leave') {
-      if (peerId === from) closePeer();
+      dropPeer(from);
+      return;
+    }
+    if (message.event === 'voice-mic') {
+      const peer = peers.get(from);
+      if (!peer) return;
+      peer.micOff = !!data.muted;
+      paint();
       return;
     }
     if (message.event === 'voice-offer') {
       if (!micOn || data.to !== playerId || playerId < from) return;
-      acceptOffer(from, data.sdp, !!data.relay);
+      acceptOffer(from, data.sdp, !!data.relay, data.name);
+      return;
+    }
+    if (message.event === 'voice-answer') {
+      const peer = peers.get(from);
+      if (!peer?.pc || data.to !== playerId) return;
+      peer.pc.setRemoteDescription(data.sdp).catch(() => say('Voice connection failed. Try again.'));
+      return;
+    }
+    if (message.event === 'voice-ice') {
+      const peer = peers.get(from);
+      if (!peer?.pc || data.to !== playerId || !data.candidate) return;
+      peer.pc.addIceCandidate(data.candidate).catch(() => {});
       return;
     }
     if (message.event === 'voice-retry') {
       // The other player failed too. This player starts the relay call.
       if (!micOn || data.to !== playerId || playerId > from) return;
-      retries = Math.max(retries, 1);
+      const peer = peerRow(from);
+      if (peer) peer.retries = Math.max(peer.retries, 1);
       beginRelayOffer(from);
-      return;
-    }
-    if (message.event === 'voice-answer') {
-      if (!pc || peerId !== from || data.to !== playerId) return;
-      pc.setRemoteDescription(data.sdp).catch(() => say('Voice connection failed. Try again.'));
-      return;
-    }
-    if (message.event === 'voice-ice') {
-      if (!pc || peerId !== from || data.to !== playerId || !data.candidate) return;
-      pc.addIceCandidate(data.candidate).catch(() => {});
     }
   }
 
@@ -310,12 +446,32 @@ export function mountChat({ room, name, playerId }) {
     if (micStream) micStream.getTracks().forEach((track) => track.stop());
   });
 
+  // Read-only state for the multi-window test.
+  window.gcVoice = () => ({
+    me: String(playerId).slice(0, 8),
+    micOn,
+    micMuted,
+    relayKind,
+    peers: [...peers.values()].map((peer) => ({
+      id: String(peer.id).slice(0, 8),
+      name: nameOf(peer.id),
+      relay: peer.relay,
+      state: peer.pc?.connectionState || 'none',
+      muted: peer.muted,
+      micOff: peer.micOff,
+      hasAudio: !!peer.audio,
+    })),
+  });
+
   return {
     // The game calls this with its broadcast function when the socket is ready.
     attach(broadcast) {
       sendRaw = broadcast;
       online = true;
-      if (micOn) send('voice-join', {});
+      if (micOn) {
+        send('voice-join', { name });
+        send('voice-mic', { muted: micMuted });
+      }
     },
     detach() {
       online = false;

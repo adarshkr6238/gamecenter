@@ -50,19 +50,25 @@ There is **no LAN mode**. A match needs the internet.
    that the player is a member of that room in D1.
 5. The Sites realtime room carries presence and game events. A room holds 32
    connections and each message is at most 16 KiB.
-6. Voice chat is WebRTC. `GET /api/ice` returns STUN plus a TURN relay, so two
-   phones on strict mobile networks can still hear each other.
+6. Voice chat is WebRTC, and it is a mesh: every player in the room holds one
+   connection to every other player who turned voice on, so any number of
+   players hear each other. `GET /api/ice` returns STUN plus a TURN relay, so
+   two phones on strict mobile networks can still hear each other.
+   - Each player can switch voice off and on, mute and unmute their own mic,
+     and mute or unmute each other player in the chat panel. A muted player
+     stays in the call and keeps hearing the others.
    - With the Sites secrets `TURN_KEY_ID` and `TURN_KEY_API_TOKEN`, the Worker
      makes short-lived Cloudflare TURN credentials. The key never reaches the
      phone. Make the key in the Cloudflare dashboard under Realtime > TURN
      Server.
    - Without those secrets it uses the free shared relay of the Open Relay
      Project (`openrelay.metered.ca`, 20 GB a month).
-   - Fallbacks: if the direct path fails, the client closes that connection
-     and makes a new one that may use the relay only (`iceTransportPolicy:
-     relay`, TURN servers only). The old settings are not reused. If that fails
-     too, the chat panel says so and text chat keeps working on any network.
-     Text chat uses the realtime room, not voice.
+   - Fallbacks run for each connection, not for the room. If the direct path
+     fails, that one connection is closed and a new one is made that may use
+     the relay only (`iceTransportPolicy: relay`, TURN servers only). The old
+     settings are not reused. If that fails too, the chat panel says so and
+     text chat keeps working on any network. A connection that stays silent for
+     20 seconds counts as failed. Text chat uses the realtime room, not voice.
 
 The APK loads the production site, so it speaks to the same Worker, the same D1
 rooms and the same realtime rooms as a browser. One player can use the APK and
