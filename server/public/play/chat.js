@@ -49,16 +49,30 @@ export function mountChat({ room, name, playerId }) {
   let iceServers = [{ urls: ['stun:stun.cloudflare.com:3478', 'stun:stun.l.google.com:19302'] }];
   let relayKind = '';
   let retries = 0;
+  let peerRelay = false; // true when the current connection may use the relay only
 
   // The Worker hands out STUN plus a TURN relay. Direct phone to phone comes
-  // first; the relay takes over when that path is blocked.
-  fetch('/api/ice')
+  // first; a new connection over the relay takes over when that path is blocked.
+  const iceReady = fetch('/api/ice')
     .then((response) => response.json())
     .then((body) => {
       if (Array.isArray(body?.result?.iceServers) && body.result.iceServers.length) iceServers = body.result.iceServers;
       relayKind = String(body?.result?.relay || '');
     })
     .catch(() => {});
+
+  // A relay-only connection must not offer the local addresses. Keep the TURN
+  // servers and drop the STUN ones.
+  const isTurn = (server) => {
+    const urls = Array.isArray(server?.urls) ? server.urls : [server?.urls];
+    return urls.some((url) => /^turns?:/i.test(String(url)));
+  };
+  const turnOnly = () => iceServers.filter(isTurn);
+
+  function peerConfig(relay) {
+    if (!relay) return { iceServers, iceTransportPolicy: 'all' };
+    return { iceServers: turnOnly(), iceTransportPolicy: 'relay' };
+  }
 
   const send = (event, data) => (online ? sendRaw(event, data) : false);
   const say = (text) => {
@@ -75,7 +89,7 @@ export function mountChat({ room, name, playerId }) {
 
   // ------------------------------------------------------------ voice (WebRTC)
 
-  function closePeer() {
+  function closePeer(quiet) {
     if (pc) {
       pc.onicecandidate = pc.ontrack = pc.onconnectionstatechange = null;
       try {
@@ -83,19 +97,23 @@ export function mountChat({ room, name, playerId }) {
       } catch {}
     }
     pc = null;
+    peerRelay = false;
     peerId = null;
     if (remoteAudio) {
       remoteAudio.srcObject = null;
       remoteAudio = null;
     }
-    if (micOn) say('Voice on. Waiting for the other player.');
+    if (micOn && !quiet) say('Voice on. Waiting for the other player.');
   }
 
-  function ensurePeer(theirId) {
-    if (pc && peerId === theirId) return pc;
-    closePeer();
+  function ensurePeer(theirId, relay) {
+    if (pc && peerId === theirId && peerRelay === relay) return pc;
+    // A new connection is needed: the relay-only setting cannot be changed on
+    // an old connection, so close it and make a new one.
+    closePeer(true);
     peerId = theirId;
-    pc = new RTCPeerConnection({ iceServers });
+    peerRelay = !!relay;
+    pc = new RTCPeerConnection(peerConfig(peerRelay));
     for (const track of micStream.getTracks()) pc.addTrack(track, micStream);
     pc.onicecandidate = ({ candidate }) => {
       if (candidate) send('voice-ice', { to: theirId, candidate });
@@ -111,26 +129,49 @@ export function mountChat({ room, name, playerId }) {
     pc.onconnectionstatechange = () => {
       if (!pc) return;
       if (pc.connectionState === 'failed') retryWithRelay();
-      if (pc.connectionState === 'connected') say('Voice connected.');
+      if (pc.connectionState === 'connected') say(peerRelay ? 'Voice connected over the relay.' : 'Voice connected.');
     };
     return pc;
   }
 
-  // Fallback one: ask the browser for a new connection over the relay.
+  // Fallback one: throw away the failed connection and make a new one that may
+  // use the relay only. The direct path is not offered again.
   // Fallback two: keep the microphone on but say that text chat still works.
+  function giveUp() {
+    say('Voice did not connect. Use text chat. Text works on any network.');
+  }
+
   async function retryWithRelay() {
-    if (!pc || !micStream) return;
+    if (!micStream || !peerId) return;
     if (retries >= 2) {
-      say('Voice did not connect. Use text chat. Text works on any network.');
+      giveUp();
       return;
     }
     retries += 1;
-    say('Voice failed. Trying again over the relay…');
+    if (!peerRelay && playerId > peerId) {
+      // Only the lower player id offers a voice call. Ask that player to start
+      // one over the relay.
+      say('Voice failed. Asking the other player for a relay call…');
+      send('voice-retry', { to: peerId });
+      return;
+    }
+    await beginRelayOffer(peerId);
+  }
+
+  async function beginRelayOffer(theirId) {
+    await iceReady;
+    if (!micStream || !theirId) return;
+    if (!turnOnly().length) {
+      giveUp();
+      return;
+    }
+    say('Voice failed. Connecting over the relay…');
     try {
-      await pc.setLocalDescription(await pc.createOffer({ iceRestart: true }));
-      send('voice-offer', { to: peerId, sdp: pc.localDescription });
+      const peer = ensurePeer(theirId, true);
+      await peer.setLocalDescription(await peer.createOffer());
+      send('voice-offer', { to: theirId, sdp: peer.localDescription, relay: true });
     } catch {
-      say('Voice did not connect. Use text chat. Text works on any network.');
+      giveUp();
     }
   }
 
@@ -147,9 +188,10 @@ export function mountChat({ room, name, playerId }) {
     }
   }
 
-  async function acceptOffer(theirId, sdp) {
+  async function acceptOffer(theirId, sdp, relay) {
     if (!micStream) return;
-    const peer = ensurePeer(theirId);
+    if (relay) await iceReady;
+    const peer = ensurePeer(theirId, relay);
     try {
       await peer.setRemoteDescription(sdp);
       await peer.setLocalDescription(await peer.createAnswer());
@@ -242,7 +284,14 @@ export function mountChat({ room, name, playerId }) {
     }
     if (message.event === 'voice-offer') {
       if (!micOn || data.to !== playerId || playerId < from) return;
-      acceptOffer(from, data.sdp);
+      acceptOffer(from, data.sdp, !!data.relay);
+      return;
+    }
+    if (message.event === 'voice-retry') {
+      // The other player failed too. This player starts the relay call.
+      if (!micOn || data.to !== playerId || playerId > from) return;
+      retries = Math.max(retries, 1);
+      beginRelayOffer(from);
       return;
     }
     if (message.event === 'voice-answer') {

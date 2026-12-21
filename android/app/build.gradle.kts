@@ -11,8 +11,8 @@ android {
         applicationId = "dev.gamecenter.app"
         minSdk = 24
         targetSdk = 35
-        versionCode = 3
-        versionName = "0.3.0"
+        versionCode = 4
+        versionName = "0.4.0"
 
         // Change this one value to point the app at production or a preview.
         buildConfigField("String", "SITE_URL", "\"https://gamecenter-f48oo8.freebuff.site\"")

@@ -58,9 +58,11 @@ There is **no LAN mode**. A match needs the internet.
      Server.
    - Without those secrets it uses the free shared relay of the Open Relay
      Project (`openrelay.metered.ca`, 20 GB a month).
-   - Fallbacks: if the direct path fails, the clients retry over the relay. If
-     that fails too, the chat panel says so and text chat keeps working on any
-     network. Text chat uses the realtime room, not voice.
+   - Fallbacks: if the direct path fails, the client closes that connection
+     and makes a new one that may use the relay only (`iceTransportPolicy:
+     relay`, TURN servers only). The old settings are not reused. If that fails
+     too, the chat panel says so and text chat keeps working on any network.
+     Text chat uses the realtime room, not voice.
 
 The APK loads the production site, so it speaks to the same Worker, the same D1
 rooms and the same realtime rooms as a browser. One player can use the APK and
