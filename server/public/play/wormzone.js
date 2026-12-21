@@ -1,10 +1,11 @@
 import { connectRealtime } from '/vendor/realtime.js';
 import { mountChat } from '/play/chat.js';
 
-// WormZone: a two-player artillery duel in an underground cave.
-// The terrain is a pixel grid, so a shell cuts a real hole in the ground.
-// Both players build the same map from the room code, so both see the same
-// explosion in the same place. One shot per turn.
+// WormZone: turn-based artillery in an underground cave.
+// Any number of players share one room. Each player has one worm on the same
+// map. The map is built from the room code, so every client sees the same
+// ground and the same holes. One shot per turn. The turn moves to the next
+// living player in id order. "Play again" restarts the room for everyone.
 
 const W = 960;
 const H = 540;
@@ -18,6 +19,8 @@ const WORM_H = 26;
 const MAX_HP = 100;
 const BLAST = 46;
 const START_ANGLE = 45;
+const SLOTS = 13;
+const COLORS = ['#35d07f', '#4c8dff', '#ffd166', '#ff7b72', '#c48bff', '#4ce0d2', '#ff9f43', '#9aa7ff'];
 
 const canvas = document.querySelector('#board');
 const ctx = canvas.getContext('2d');
@@ -25,19 +28,16 @@ const statusEl = document.querySelector('#status');
 const roomEl = document.querySelector('#room');
 const turnEl = document.querySelector('#turn');
 const powerEl = document.querySelector('#power');
-const hpMeEl = document.querySelector('#hpMe');
-const hpRivalEl = document.querySelector('#hpRival');
-const cardMe = document.querySelector('#cardMe');
-const cardRival = document.querySelector('#cardRival');
-const nameMeEl = document.querySelector('#nameMe');
-const nameRivalEl = document.querySelector('#nameRival');
+const playersBox = document.querySelector('#players');
 const fireBtn = document.querySelector('#fire');
 const overlay = document.querySelector('#overlay');
 const verdictEl = document.querySelector('#verdict');
+const againBtn = document.querySelector('#again');
 
 const params = new URLSearchParams(location.search);
 const code = (params.get('room') || '').toUpperCase();
 const nick = (params.get('name') || localStorage.getItem('gc_name') || 'Player').slice(0, 20);
+const mapSeedText = code || 'wormzone';
 
 let playerId = localStorage.getItem('gc_pid');
 if (!playerId) {
@@ -46,6 +46,7 @@ if (!playerId) {
 }
 
 const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
+const esc = (text) => String(text).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 
 // ---------------------------------------------------------------- terrain
 
@@ -127,9 +128,6 @@ function mulberry32(seed) {
   };
 }
 
-const SPAWN_L = 130;
-const SPAWN_R = W - 130;
-
 function buildMap(seed) {
   const rnd = mulberry32(seed);
   grid.fill(0);
@@ -164,9 +162,9 @@ function buildMap(seed) {
     carveCells(cx, cy, 3 + Math.floor(rnd() * 8));
   }
 
-  // Both spawns need firm ground under the worm.
-  for (const spawnX of [SPAWN_L, SPAWN_R]) {
-    const col = Math.floor(spawnX / CELL);
+  // Every spawn slot needs firm ground under the worm.
+  for (let slot = 0; slot < SLOTS; slot++) {
+    const col = Math.floor(spawnXFor(slot) / CELL);
     const from = Math.ceil(top[col]);
     for (let x = col - 3; x <= col + 3; x++) {
       if (x < 0 || x >= GW) continue;
@@ -180,6 +178,22 @@ function buildMap(seed) {
   texDirty = true;
 }
 
+function spawnXFor(slot) {
+  return 64 + slot * ((W - 128) / (SLOTS - 1));
+}
+
+// A player owns the slot of their id hash. A player who finds that slot taken
+// by someone already in the room steps to the next free slot.
+function slotFor(id, existing) {
+  const taken = new Set();
+  for (const other of existing.keys()) {
+    if (other !== id) taken.add(hashString(other) % SLOTS);
+  }
+  let slot = hashString(id) % SLOTS;
+  for (let i = 0; i < SLOTS && taken.has(slot); i++) slot = (slot + 1) % SLOTS;
+  return slot;
+}
+
 function groundY(px) {
   const col = clamp(Math.floor(px / CELL), 0, GW - 1);
   for (let y = 0; y < GH; y++) {
@@ -188,27 +202,81 @@ function groundY(px) {
   return H;
 }
 
-// ---------------------------------------------------------------- worms
+// ---------------------------------------------------------------- players
 
-const me = { x: SPAWN_L, y: 0, vy: 0, hp: MAX_HP, angle: START_ANGLE, onGround: false };
-const rival = { x: null, y: null, vy: 0, hp: MAX_HP, angle: 180 - START_ANGLE, onGround: false, name: '' };
-let rivalId = null;
+// id -> worm. Every player on screen has one entry, me included.
+const players = new Map();
+let order = []; // player ids, sorted, so every client agrees on the turn order
 let myTurn = false;
+let currentTurnId = null;
+let turnKnown = false;
 let gameOver = false;
 let connected = false;
 let connection = null;
 
-function resetWorms() {
-  me.x = SPAWN_L;
-  me.y = groundY(SPAWN_L);
-  me.vy = 0;
-  me.hp = MAX_HP;
-  me.angle = START_ANGLE;
-  rival.x = SPAWN_R;
-  rival.y = groundY(SPAWN_R);
-  rival.hp = MAX_HP;
-  rival.angle = 180 - START_ANGLE;
-  updateHud();
+function makePlayer(id, name) {
+  const slot = slotFor(id, players);
+  const x = spawnXFor(slot);
+  return {
+    id,
+    name: name || 'Player',
+    slot,
+    homeX: x,
+    x,
+    y: groundY(x),
+    vy: 0,
+    hp: MAX_HP,
+    angle: x < W / 2 ? START_ANGLE : 180 - START_ANGLE,
+    color: COLORS[hashString(id) % COLORS.length],
+  };
+}
+
+// A player who joins late may share a slot with someone already here. While the
+// worm has not walked yet, move it to the free slot. Every page follows the
+// owner's reported position, so both sides agree.
+function reseat() {
+  const slot = slotFor(playerId, players);
+  if (slot === me.slot) return;
+  const atHome = Math.abs(me.x - me.homeX) < 1;
+  me.slot = slot;
+  me.homeX = spawnXFor(slot);
+  if (atHome) {
+    me.x = me.homeX;
+    me.y = groundY(me.homeX);
+    me.vy = 0;
+  }
+  if (connected && connection) connection.broadcast('state', myState());
+}
+
+const me = makePlayer(playerId, nick);
+players.set(playerId, me);
+
+function ensurePlayer(id, name) {
+  let player = players.get(id);
+  if (!player) {
+    player = makePlayer(id, name);
+    players.set(id, player);
+  } else if (name && player.name !== name) {
+    player.name = name;
+  }
+  refreshOrder();
+  reseat();
+  return player;
+}
+
+function refreshOrder() {
+  order = [...players.keys()].sort();
+}
+
+function nextAliveId(fromId) {
+  refreshOrder();
+  if (!order.length) return null;
+  const start = Math.max(0, order.indexOf(fromId));
+  for (let i = 1; i <= order.length; i++) {
+    const player = players.get(order[(start + i) % order.length]);
+    if (player && player.hp > 0) return player.id;
+  }
+  return null;
 }
 
 function walk(worm, dir, dt) {
@@ -232,17 +300,14 @@ function walk(worm, dir, dt) {
 function settle(worm, dt) {
   if (solid(worm.x, worm.y + 1)) {
     worm.vy = 0;
-    worm.onGround = true;
     return;
   }
-  worm.onGround = false;
   worm.vy = Math.min(worm.vy + 1200 * dt, 900);
   let move = worm.vy * dt;
   while (move > 0) {
     const step = Math.min(2, move);
     if (solid(worm.x, worm.y + step)) {
       worm.vy = 0;
-      worm.onGround = true;
       break;
     }
     worm.y += step;
@@ -276,18 +341,19 @@ function launch(x, y, angleDeg, power, mine) {
 function endShot() {
   if (!shell.active) return;
   shell.active = false;
-  if (shell.mine) {
-    myTurn = false;
-    updateHud();
-    setTimeout(() => {
-      if (gameOver || !connection) return;
-      connection.broadcast('turn', { from: playerId });
-    }, 900);
-  }
+  if (!shell.mine) return;
+  myTurn = false;
+  const to = nextAliveId(playerId);
+  currentTurnId = to;
+  turnKnown = true;
+  updateHud();
+  setTimeout(() => {
+    if (gameOver || !connection) return;
+    connection.broadcast('turn', { to });
+  }, 900);
 }
 
 function damage(worm, x, y) {
-  if (worm.x === null) return;
   const d = Math.hypot(worm.x - x, worm.y - WORM_H / 2 - y);
   const reach = BLAST + 16;
   if (d > reach) return;
@@ -301,8 +367,8 @@ function explode(x, y) {
   const cells = Math.ceil(BLAST / CELL);
   carveCells(cx, cy, cells);
   repaint(cx - cells - 1, cx + cells + 1, cy - cells - 1, cy + cells + 1);
-  damage(me, x, y);
-  damage(rival, x, y);
+  // Every worm takes the blast, the shooter included.
+  for (const worm of players.values()) damage(worm, x, y);
   updateHud();
   endShot();
   checkOver();
@@ -321,7 +387,7 @@ function stepShell(dt) {
       return;
     }
     // The shell only stops on the ground. Both clients keep the same grid, so
-    // both explosions land on the same pixel. A worm takes damage from the blast.
+    // both explosions land on the same pixel.
     if (solid(shell.x, shell.y)) {
       explode(shell.x, shell.y);
       return;
@@ -335,21 +401,51 @@ function stepShell(dt) {
 
 function checkOver() {
   if (gameOver) return;
-  if (me.hp <= 0 || rival.hp <= 0) {
-    gameOver = true;
-    const draw = me.hp <= 0 && rival.hp <= 0;
-    const won = me.hp > 0 && rival.hp <= 0;
-    // The winner id is the other player's id when I lost, so both sides agree.
-    const winner = draw ? null : won ? playerId : rivalId;
-    showResult(draw ? 'Draw.' : won ? 'You win!' : 'You lose.');
-    if (connection) connection.broadcast('over', { winner });
-  }
+  if (players.size < 2) return;
+  const alive = [...players.values()].filter((worm) => worm.hp > 0);
+  if (alive.length > 1) return;
+  gameOver = true;
+  const winner = alive.length === 1 ? alive[0].id : null;
+  myTurn = false;
+  updateHud();
+  showResult(winner === null ? 'Draw.' : winner === playerId ? 'You win!' : 'You lose.');
+  if (connection) connection.broadcast('over', { winner });
 }
 
 function showResult(text) {
   overlay.classList.add('on');
   verdictEl.textContent = text;
   fireBtn.disabled = true;
+}
+
+// A restart puts every worm back on full health on a fresh copy of the same
+// map. Each player runs this on their own page, so all pages restart together.
+function restart() {
+  buildMap(hashString(mapSeedText));
+  shell.active = false;
+  shell.mine = false;
+  trail.length = 0;
+  for (const worm of players.values()) {
+    worm.hp = MAX_HP;
+    worm.x = worm.homeX;
+    worm.y = groundY(worm.homeX);
+    worm.vy = 0;
+    worm.angle = worm.homeX < W / 2 ? START_ANGLE : 180 - START_ANGLE;
+  }
+  gameOver = false;
+  charging = false;
+  power = 0;
+  powerEl.textContent = '0%';
+  refreshOrder();
+  myTurn = order.length > 0 && order[0] === playerId;
+  currentTurnId = order.length > 0 ? order[0] : null;
+  turnKnown = true;
+  overlay.classList.remove('on');
+  updateHud();
+  if (connected && connection) {
+    connection.broadcast('state', myState());
+    if (myTurn) connection.broadcast('turn', { to: playerId });
+  }
 }
 
 // ---------------------------------------------------------------- input
@@ -360,7 +456,7 @@ let powerDir = 1;
 const held = { left: false, right: false, up: false, down: false };
 
 function canShoot() {
-  return connected && myTurn && !shell.active && !gameOver && rival.x !== null;
+  return connected && myTurn && !shell.active && !gameOver && players.size >= 2;
 }
 
 function aim(delta) {
@@ -386,10 +482,11 @@ function update(dt) {
       powerEl.textContent = Math.round(power * 100) + '%';
     }
     settle(me, dt);
-    if (rival.x !== null) {
-      settle(rival, dt);
-      // The rival slides down when its own ground is gone.
-      if (!solid(rival.x, rival.y + 1) && rival.vy === 0) rival.vy = 120;
+    for (const worm of players.values()) {
+      if (worm.id === playerId) continue;
+      settle(worm, dt);
+      // A rival slides down when its own ground is gone.
+      if (!solid(worm.x, worm.y + 1) && worm.vy === 0) worm.vy = 120;
     }
     stepShell(dt);
   }
@@ -407,22 +504,26 @@ function shoot() {
 }
 
 function updateHud() {
-  hpMeEl.style.width = me.hp + '%';
-  hpRivalEl.style.width = rival.hp + '%';
-  const turnText = !connected
+  refreshOrder();
+  playersBox.innerHTML = order
+    .map((id) => {
+      const worm = players.get(id);
+      const you = id === playerId;
+      const on = currentTurnId === id && !gameOver && players.size >= 2;
+      return `<div class="pcard${on ? ' on' : ''}"><b>${esc(worm.name)}${you ? ' · you' : ''}</b><div class="bar"><span style="width:${worm.hp}%;background:${worm.color}"></span></div></div>`;
+    })
+    .join('');
+
+  const holder = currentTurnId ? players.get(currentTurnId) : null;
+  turnEl.textContent = !connected
     ? 'Offline'
-    : rival.x === null
-      ? 'Waiting for the other player…'
+    : players.size < 2
+      ? 'Waiting for more players…'
       : gameOver
         ? 'Game over'
         : myTurn
           ? 'Your turn'
-          : 'Rival’s turn';
-  turnEl.textContent = turnText;
-  cardMe.classList.toggle('on', connected && myTurn && !gameOver);
-  cardRival.classList.toggle('on', connected && !myTurn && !gameOver);
-  nameMeEl.textContent = nick;
-  nameRivalEl.textContent = rival.name || 'Rival';
+          : `${holder ? holder.name : 'Rival'}’s turn`;
 }
 
 function bindHold(id, key) {
@@ -502,7 +603,11 @@ addEventListener('keyup', (event) => {
   }
 });
 
-document.querySelector('#again').onclick = () => location.reload();
+// Play again is shared: the button restarts every page in the room.
+againBtn.onclick = () => {
+  restart();
+  if (connected && connection) connection.broadcast('restart', {});
+};
 
 // ---------------------------------------------------------------- drawing
 
@@ -516,30 +621,28 @@ function roundedRect(x, y, w, h, r) {
   ctx.fillRect(x, y, w, h);
 }
 
-function drawWorm(worm, color, label, showAim) {
-  if (worm.x === null) return;
+function drawWorm(worm, showAim) {
   const x = worm.x - WORM_W / 2;
   const y = worm.y - WORM_H;
   ctx.fillStyle = 'rgba(0,0,0,0.28)';
   ctx.beginPath();
   ctx.ellipse(worm.x, worm.y + 2, WORM_W * 0.62, 4, 0, 0, Math.PI * 2);
   ctx.fill();
-  ctx.fillStyle = color;
+  ctx.fillStyle = worm.color;
   roundedRect(x, y, WORM_W, WORM_H, 9);
   ctx.fillStyle = '#04160d';
   ctx.fillRect(x + 5, y + 9, 4, 4);
   ctx.fillRect(x + 12, y + 9, 4, 4);
-  if (label) {
-    ctx.fillStyle = '#8b98a9';
-    ctx.font = '600 13px system-ui, sans-serif';
-    ctx.textAlign = 'center';
-    ctx.fillText(label.slice(0, 14), worm.x, y - 8);
-  }
+  ctx.fillStyle = '#8b98a9';
+  ctx.font = '600 13px system-ui, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillText(String(worm.name).slice(0, 14), worm.x, y - 8);
+
   // Health pip above the worm.
   const w = 32;
   ctx.fillStyle = 'rgba(255,255,255,0.18)';
   ctx.fillRect(worm.x - w / 2, y - 20, w, 4);
-  ctx.fillStyle = color;
+  ctx.fillStyle = worm.color;
   ctx.fillRect(worm.x - w / 2, y - 20, (w * worm.hp) / MAX_HP, 4);
 
   if (showAim) {
@@ -579,8 +682,11 @@ function draw() {
     ctx.stroke();
   }
 
-  drawWorm(rival, '#4c8dff', rival.name, false);
-  drawWorm(me, '#35d07f', '', connected && myTurn && !gameOver);
+  for (const worm of players.values()) {
+    if (worm.id === playerId) continue;
+    drawWorm(worm, false);
+  }
+  drawWorm(me, connected && myTurn && !gameOver);
 
   if (shell.active) {
     ctx.fillStyle = '#ffd166';
@@ -594,18 +700,24 @@ function draw() {
     ctx.font = '600 17px system-ui, sans-serif';
     ctx.textAlign = 'center';
     ctx.fillText(statusEl.textContent, W / 2, 60);
-  } else if (rival.x === null) {
+  } else if (players.size < 2) {
     ctx.fillStyle = '#8b98a9';
     ctx.font = '600 17px system-ui, sans-serif';
     ctx.textAlign = 'center';
-    ctx.fillText('Waiting for the other player to join…', W / 2, 60);
+    ctx.fillText('Waiting for more players to join…', W / 2, 60);
   }
 }
 
 // ---------------------------------------------------------------- loop
 
-buildMap(hashString(code || 'wormzone'));
-resetWorms();
+buildMap(hashString(mapSeedText));
+// The worms were made before the map, so seat them on the ground now.
+for (const worm of players.values()) {
+  worm.x = worm.homeX;
+  worm.y = groundY(worm.homeX);
+  worm.vy = 0;
+}
+refreshOrder();
 
 let lastFrame = performance.now();
 let accumulator = 0;
@@ -624,17 +736,15 @@ function frame(now) {
   requestAnimationFrame(frame);
 }
 
-// Read-only state for the two-window test.
+// Read-only state for the multi-window test.
 window.wormzoneState = () => ({
   myTurn,
-  rivalId,
+  currentTurnId,
+  players: [...players.values()].map((p) => ({ id: p.id.slice(0, 8), name: p.name, x: Math.round(p.x), y: Math.round(p.y), hp: p.hp })),
   hpMe: me.hp,
-  hpRival: rival.hp,
   myX: Math.round(me.x),
   myY: Math.round(me.y),
   angle: Math.round(me.angle),
-  rivalX: rival.x === null ? null : Math.round(rival.x),
-  rivalY: rival.y === null ? null : Math.round(rival.y),
   shell: shell.active,
   gameOver,
   terrainHole: (() => {
@@ -650,8 +760,20 @@ function setStatus(text) {
   statusEl.textContent = text;
 }
 
+function myState() {
+  return {
+    name: nick,
+    hp: me.hp,
+    x: Math.round(me.x),
+    y: Math.round(me.y),
+    angle: Math.round(me.angle),
+    turn: currentTurnId,
+  };
+}
+
 async function main() {
   roomEl.textContent = code || '—';
+  updateHud();
   requestAnimationFrame(frame);
 
   if (!/^[A-HJ-NP-Z2-9]{6}$/.test(code)) {
@@ -690,6 +812,7 @@ async function main() {
       if (connected) {
         chat?.attach((event, data) => connection.broadcast(event, data));
         connection.broadcast('hello', { name: nick });
+        connection.broadcast('state', myState());
       } else {
         chat?.detach();
       }
@@ -699,61 +822,63 @@ async function main() {
       if (message.type !== 'broadcast') return;
       if (message.userId === playerId) return;
       const data = message.data || {};
+      const other = message.userId;
 
       if (message.event === 'hello') {
-        rival.name = String(data.name || 'Rival').slice(0, 20);
-        if (rivalId === null) {
-          rivalId = message.userId;
-          // The player with the smaller id shoots first and stands on the left.
-          // Both sides make the same choice, so the worms never share a spot.
-          myTurn = playerId < rivalId;
-          me.x = myTurn ? SPAWN_L : SPAWN_R;
-          me.y = groundY(me.x);
-          me.vy = 0;
-          me.angle = myTurn ? START_ANGLE : 180 - START_ANGLE;
-          rival.x = myTurn ? SPAWN_R : SPAWN_L;
-          rival.y = groundY(rival.x);
-          rival.vy = 0;
+        ensurePlayer(other, String(data.name || 'Player').slice(0, 20));
+        // The first player in id order starts the match, and every client
+        // makes the same choice.
+        if (!turnKnown && !gameOver) {
+          currentTurnId = order[0] || null;
+          myTurn = currentTurnId === playerId;
         }
         updateHud();
-        if (connected) connection.broadcast('state', { hp: me.hp, x: Math.round(me.x), y: Math.round(me.y), angle: me.angle });
+        if (connected && connection) connection.broadcast('state', myState());
         return;
       }
 
       if (message.event === 'state') {
+        const worm = ensurePlayer(other, String(data.name || 'Player').slice(0, 20));
         const hp = Number(data.hp);
         const x = Number(data.x);
         const y = Number(data.y);
-        if (Number.isFinite(hp)) rival.hp = clamp(Math.round(hp), 0, MAX_HP);
+        if (Number.isFinite(hp)) worm.hp = clamp(Math.round(hp), 0, MAX_HP);
         if (Number.isFinite(x) && Number.isFinite(y)) {
-          rival.x = clamp(x, 0, W);
+          worm.x = clamp(x, 0, W);
           if (!shell.active) {
-            rival.y = clamp(y, 0, H);
-            rival.vy = 0;
+            worm.y = clamp(y, 0, H);
+            worm.vy = 0;
           }
         }
-        if (Number.isFinite(Number(data.angle))) rival.angle = Number(data.angle);
+        if (Number.isFinite(Number(data.angle))) worm.angle = Number(data.angle);
+        if (!turnKnown && !gameOver && typeof data.turn === 'string') {
+          currentTurnId = data.turn;
+          myTurn = data.turn === playerId;
+        }
         updateHud();
         checkOver();
         return;
       }
 
       if (message.event === 'fire') {
+        const worm = ensurePlayer(other);
         const x = Number(data.x);
         const y = Number(data.y);
         const angle = Number(data.angle);
         const shotPower = Number(data.power);
         if (![x, y, angle, shotPower].every(Number.isFinite)) return;
-        rival.x = clamp(x, 0, W);
-        rival.y = clamp(y, 0, H);
-        rival.angle = angle;
+        worm.x = clamp(x, 0, W);
+        worm.y = clamp(y, 0, H);
+        worm.angle = angle;
         launch(x, y, angle, clamp(shotPower, 0, 1), false);
         return;
       }
 
       if (message.event === 'turn') {
         if (gameOver) return;
-        myTurn = data.from !== playerId;
+        turnKnown = true;
+        currentTurnId = typeof data.to === 'string' ? data.to : null;
+        myTurn = currentTurnId === playerId;
         updateHud();
         return;
       }
@@ -761,18 +886,24 @@ async function main() {
       if (message.event === 'over') {
         if (gameOver) return;
         gameOver = true;
-        const won = data.winner && data.winner === playerId;
-        showResult(won ? 'You win!' : 'You lose.');
+        myTurn = false;
+        updateHud();
+        showResult(data.winner && data.winner === playerId ? 'You win!' : 'You lose.');
+        return;
+      }
+
+      if (message.event === 'restart') {
+        restart();
         return;
       }
     },
   });
 
-  // A late joiner must still learn the other player's name and the state.
+  // A late joiner must still learn the other names, the health and the turn.
   setInterval(() => {
-    if (!connected) return;
+    if (!connected || !connection) return;
     connection.broadcast('hello', { name: nick });
-    connection.broadcast('state', { hp: me.hp, x: Math.round(me.x), y: Math.round(me.y), angle: me.angle });
+    connection.broadcast('state', myState());
   }, 2000);
 }
 

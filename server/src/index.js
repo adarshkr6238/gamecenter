@@ -57,18 +57,21 @@ async function ensureSchema(env) {
      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
   );
   await env.DB.batch([
+    // max_players 0 means no limit: any number of players can join the room.
     seed.bind('g_worm', 'wormzone', 'WormZone',
-      'Dig in and blow the ground apart. Turn-based artillery for two players.',
-      'local', '/play/wormzone.html', 2, 2, 1, 1, Date.now()),
+      'Dig in and blow the ground apart. Turn-based artillery. Any number of players.',
+      'local', '/play/wormzone.html', 2, 0, 1, 1, Date.now()),
     seed.bind('g_devil', 'devil-run', 'Devil Run',
-      'Trap platformer for two players. One deadly level; the first to the door wins.',
-      'local', '/play/devil.html', 2, 2, 1, 5, Date.now()),
+      'Trap platformer. One deadly level; the first to the door wins. Any number of players.',
+      'local', '/play/devil.html', 2, 0, 1, 5, Date.now()),
     seed.bind('g_duel', 'tap-duel', 'Tap Duel',
-      'Tap faster than your friend. Online, 2 players, one room code.',
-      'local', '/play/tap-duel.html', 2, 2, 1, 10, Date.now()),
+      'Tap faster than your friends. Online, one room code, any number of players.',
+      'local', '/play/tap-duel.html', 2, 0, 1, 10, Date.now()),
     seed.bind('g_snake', 'snake', 'Snake', 'Classic snake. Single player, offline.',
       'local', '/play/snake.html', 1, 1, 0, 20, Date.now()),
   ]);
+  // Existing rows keep their old limit, so lift it here as well.
+  await env.DB.prepare('UPDATE games SET max_players = 0 WHERE online = 1').run();
   schemaReady = true;
 }
 

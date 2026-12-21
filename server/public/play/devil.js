@@ -1,9 +1,10 @@
 import { connectRealtime } from '/vendor/realtime.js';
 import { mountChat } from '/play/chat.js';
 
-// Devil Run: a two-player trap platformer. The level and the traps are
-// deterministic, so both players see the same spikes, crushers and saws at the
-// same moment. Players only share their position and the result.
+// Devil Run: a trap platformer. The level and the traps are deterministic, so
+// every player sees the same spikes, crushers and saws at the same moment.
+// Players only share their position and the result. Any number of players can
+// join one room, and each player runs the level alone.
 
 const canvas = document.querySelector('#board');
 const ctx = canvas.getContext('2d');
@@ -99,7 +100,18 @@ function solids(t) {
 
 const controls = { left: false, right: false, jump: false };
 const me = { x: SPAWN.x, y: SPAWN.y, w: PW, h: PH, vx: 0, vy: 0, onGround: false, face: 1, dead: false, deadAt: 0 };
-const rival = { x: null, y: null, face: 1, name: '' };
+// Every other player in the room: id -> { x, y, name }.
+const others = new Map();
+const RIVAL_COLORS = ['#4c8dff', '#ffd166', '#ff7b72', '#c48bff', '#4ce0d2', '#ff9f43'];
+
+function ensureOther(id) {
+  let other = others.get(id);
+  if (!other) {
+    other = { x: null, y: null, name: '' };
+    others.set(id, other);
+  }
+  return other;
+}
 let deaths = 0;
 let frozen = false;
 
@@ -330,10 +342,14 @@ function draw(t) {
   ctx.fillStyle = '#7a5c00';
   ctx.fillRect(DOOR.x + DOOR.w - 10, DOOR.y + DOOR.h / 2, 5, 5);
 
-  // Rival first, then me.
-  if (rival.x !== null) {
-    rival.face = rival.x < (me.x + PW / 2) ? 1 : -1;
-    drawPlayer(rival.x, rival.y, rival.face, '#4c8dff', rival.name);
+  // Other players first, then me.
+  let slot = 0;
+  for (const other of others.values()) {
+    if (other.x !== null) {
+      const face = other.x < me.x + PW / 2 ? 1 : -1;
+      drawPlayer(other.x, other.y, face, RIVAL_COLORS[slot % RIVAL_COLORS.length], other.name);
+    }
+    slot += 1;
   }
   if (!me.dead) drawPlayer(me.x, me.y, me.face, '#35d07f', '');
 
@@ -417,8 +433,7 @@ window.devilState = () => ({
   dead: me.dead,
   deaths,
   frozen,
-  rivalX: rival.x === null ? null : Math.round(rival.x),
-  rivalY: rival.y === null ? null : Math.round(rival.y),
+  others: [...others.values()].map((other) => ({ x: other.x === null ? null : Math.round(other.x), name: other.name })),
   offset: Math.round(clockOffset),
 });
 
@@ -478,9 +493,10 @@ async function main() {
       if (message.userId === playerId) return;
       const data = message.data || {};
 
-      // Do not answer hello with hello: the two clients would loop forever.
+      // Do not answer hello with hello: the clients would loop forever.
       if (message.event === 'hello') {
-        rival.name = String(data.name || 'Rival').slice(0, 20);
+        const other = ensureOther(message.userId);
+        other.name = String(data.name || 'Player').slice(0, 20);
         if (connected && me.x === SPAWN.x) connection.broadcast('pos', { x: Math.round(me.x), y: Math.round(me.y), f: me.face });
         return;
       }
@@ -489,8 +505,9 @@ async function main() {
         const x = Number(data.x);
         const y = Number(data.y);
         if (!Number.isFinite(x) || !Number.isFinite(y)) return;
-        rival.x = clamp(x, 0, WORLD_W);
-        rival.y = clamp(y, -50, WORLD_H);
+        const other = ensureOther(message.userId);
+        other.x = clamp(x, 0, WORLD_W);
+        other.y = clamp(y, -50, WORLD_H);
         return;
       }
 

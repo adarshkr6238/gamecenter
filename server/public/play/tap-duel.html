@@ -18,8 +18,9 @@
         width: 100%; height: 46vh; border-radius: 20px; font-size: 26px;
         background: var(--accent); color: #04160d; border: 0;
       }
-      .scores { display: flex; gap: 12px; }
-      .scores .card { flex: 1; text-align: center; }
+      .scores { display: flex; flex-wrap: wrap; gap: 12px; }
+      .scores .card { flex: 1 1 120px; text-align: center; }
+      .scores .card.on { border-color: var(--accent); }
       .big { font-size: 40px; font-weight: 800; margin: 0; }
     </style>
   </head>
@@ -35,12 +36,9 @@
       </div>
     </header>
     <main class="view stack">
-      <div class="scores">
-        <div class="card"><p class="muted">You</p><p class="big" id="mine">0</p></div>
-        <div class="card"><p class="muted">Rival</p><p class="big" id="theirs">0</p></div>
-      </div>
+      <div class="scores" id="scores"></div>
       <button class="tap" id="tap" type="button">TAP</button>
-      <p class="muted center">First to 50 taps wins. Both players must keep this page open.</p>
+      <p class="muted center">First to 50 taps wins. Any number of players can join the room.</p>
       <div id="result" class="center"></div>
     </main>
     <script type="module" src="/ui.js"></script>

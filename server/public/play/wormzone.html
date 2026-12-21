@@ -19,7 +19,7 @@
         width: 100%; height: auto; display: block; border-radius: 14px;
         border: 1px solid var(--line); background: #070b10; touch-action: none;
       }
-      .players { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+      .players { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 8px; }
       .pcard {
         background: var(--card); border: 1px solid var(--line); border-radius: 12px;
         padding: 8px 10px; font-size: 13px;
@@ -67,10 +67,7 @@
           <span id="turn">Waiting</span>
           <span>Power <b id="power">0%</b></span>
         </div>
-        <div class="players">
-          <div class="pcard" id="cardMe"><b id="nameMe">You</b><div class="bar"><span id="hpMe" style="width:100%"></span></div></div>
-          <div class="pcard rival" id="cardRival"><b id="nameRival">Rival</b><div class="bar rival"><span id="hpRival" style="width:100%"></span></div></div>
-        </div>
+        <div class="players" id="players"></div>
         <canvas id="board" width="960" height="540"></canvas>
         <div class="pad">
           <button id="left" type="button" aria-label="Walk left">◀</button>
@@ -79,7 +76,7 @@
           <button id="down" type="button" aria-label="Aim down">▼</button>
         </div>
         <button id="fire" type="button" disabled>FIRE</button>
-        <p class="muted center">Hold FIRE to set the power, then let go. The shell cuts a hole in the ground.</p>
+        <p class="muted center">Hold FIRE to set the power, then let go. Any number of players can join the room.</p>
       </div>
     </main>
     <div id="overlay">

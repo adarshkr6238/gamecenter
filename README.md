@@ -9,9 +9,9 @@ It is one web app, so every platform gets the same games.
 
 The catalogue, rooms and online matches run on a Freebuff Sites Worker (free plan).
 
-**Status:** early prototype. Three online games (WormZone, Devil Run, Tap Duel),
-one offline game (Snake), room codes, text chat and voice chat work on the
-production site.
+**Status:** early prototype. Three online games for any number of players
+(WormZone, Devil Run, Tap Duel), one offline game (Snake), room codes, text chat
+and voice chat work on the production site.
 An Android app with a launcher icon exists (version 0.2.0). Sign-in, game uploads
 and the admin dashboard are not built yet.
 
@@ -41,8 +41,9 @@ There is **no LAN mode**. A match needs the internet.
    on the home screen. That list shows every room with a player active in the
    last 5 minutes, so an abandoned room drops off by itself. App players and
    browser players see the same rooms and the same code. A guest who taps
-   **Join** in that list goes straight into the game, not the lobby. A room
-   with two players shows **Full**.
+   **Join** in that list goes straight into the game, not the lobby. Any number
+   of players can join a room. Every online game takes any number of players
+   (the catalogue limit is 0, which means no limit).
 3. On Android, a shared play link opens in the GameCenter app. A link from a
    browser player and a link from an app player both work.
 4. The app asks the Worker for a short-lived realtime ticket. The Worker checks
@@ -77,26 +78,32 @@ the other can use a browser; no extra setup is needed.
 
 ### WormZone
 
-A two-player artillery duel in a cave, in the style of Worms. It is an original
-game, not a copy of any existing title.
+An artillery duel in a cave, in the style of Worms, for any number of players in
+one room. It is an original game, not a copy of any existing title.
 
-- Each room code builds the same cave on both phones, so both shells hit the
-  same spot.
-- A shell cuts a hole out of the ground. A worm near the blast loses health.
-- Players take turns. Hold **FIRE** to set the power, then let go. Walk with the
-  arrows and aim with **▲** and **▼**.
-- A worm takes 100 damage. The last worm standing wins. **Play again** starts a
-  new match.
+- Each player has one worm. The room code builds the same cave on every phone,
+  so every shell hits the same spot.
+- A shell cuts a hole out of the ground. Every worm near the blast loses health,
+  the shooter included.
+- Players take turns in id order. Hold **FIRE** to set the power, then let go.
+  Walk with the arrows and aim with **▲** and **▼**.
+- A worm takes 100 damage. The last worm standing wins. **Play again** restarts
+  the room for every player: full health on a fresh copy of the same map.
 
 ### Devil Run
 
-A two-player trap platformer in the style of a rage platformer. It is an original
-level and art, not a copy of any existing game.
+A trap platformer in the style of a rage platformer, for any number of players
+in one room. It is an original level and art, not a copy of any existing game.
 
-- Both players run the same level at the same time and see each other.
+- Every player runs the same level at the same time and sees the others.
 - Spikes, crushers, vanishing floor, a saw and a ceiling trap move on a clock
-  cycle. The two clients sync their clocks, so both see the same trap state.
+  cycle. The clients sync their clocks, so all see the same trap state.
 - A hit sends you back to the start. The first player to touch the door wins.
+
+### Tap Duel
+
+A tap race for any number of players in one room. Each page shows every
+player's score. The first player to 50 taps wins.
 
 ## Free plan limits that shape the design
 

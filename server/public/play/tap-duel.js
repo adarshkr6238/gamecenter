@@ -1,6 +1,10 @@
 import { connectRealtime } from '/vendor/realtime.js';
 import { mountChat } from '/play/chat.js';
 
+// Tap Duel: an online tap race for any number of players in one room.
+// The first player to 50 taps wins. Every player sends their own score, and
+// each page shows the whole room.
+
 const params = new URLSearchParams(location.search);
 const code = (params.get('room') || '').toUpperCase();
 // A shared link carries no name, so the guest uses the name saved on this device.
@@ -12,17 +16,33 @@ if (!playerId) {
   localStorage.setItem('gc_pid', playerId);
 }
 
-const mineEl = document.querySelector('#mine');
-const theirsEl = document.querySelector('#theirs');
+const scoresEl = document.querySelector('#scores');
 const statusEl = document.querySelector('#status');
 const resultEl = document.querySelector('#result');
 const tapBtn = document.querySelector('#tap');
 
+const esc = (text) => String(text).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+
+// id -> { name, score } for every other player in the room.
+const others = new Map();
 let mine = 0;
-let theirs = 0;
 let over = false;
 
+function renderScores() {
+  const rows = [
+    { id: playerId, name, score: mine, you: true },
+    ...[...others.entries()].map(([id, other]) => ({ id, name: other.name || 'Player', score: other.score || 0 })),
+  ].sort((a, b) => b.score - a.score);
+  scoresEl.innerHTML = rows
+    .map(
+      (row) =>
+        `<div class="card${row.you ? ' on' : ''}"><p class="muted">${esc(row.name)}${row.you ? ' · you' : ''}</p><p class="big">${row.score}</p></div>`,
+    )
+    .join('');
+}
+
 async function main() {
+  renderScores();
   if (!/^[A-HJ-NP-Z2-9]{6}$/.test(code)) {
     statusEl.textContent = 'No room code';
     return;
@@ -50,8 +70,12 @@ async function main() {
       statusEl.textContent =
         state === 'connected' ? 'Online' : state === 'connecting' ? 'Connecting…' : state === 'unauthorized' ? 'Not allowed' : 'Offline';
       tapBtn.disabled = state !== 'connected' || over;
-      if (state === 'connected') chat?.attach((event, data) => connection.broadcast(event, data));
-      else chat?.detach();
+      if (state === 'connected') {
+        chat?.attach((event, data) => connection.broadcast(event, data));
+        connection.broadcast('tap', { name, score: mine });
+      } else {
+        chat?.detach();
+      }
     },
     onMessage(message) {
       chat?.handle(message);
@@ -59,32 +83,46 @@ async function main() {
       if (message.userId === playerId) return;
       const value = Number(message.data?.score);
       if (!Number.isFinite(value) || value < 0) return;
-      theirs = value;
-      theirsEl.textContent = String(theirs);
+      let other = others.get(message.userId);
+      if (!other) {
+        other = { name: '', score: 0 };
+        others.set(message.userId, other);
+      }
+      other.name = String(message.data?.name || 'Player').slice(0, 20);
+      other.score = value;
+      renderScores();
       checkEnd();
     },
   });
 
   function checkEnd() {
     if (over) return;
-    if (mine >= 50) end('You win!');
-    else if (theirs >= 50) end('You lose.');
+    if (mine >= 50) return end('You win!');
+    for (const other of others.values()) {
+      if ((other.score || 0) >= 50) return end(`You lose. ${other.name} reached 50 first.`);
+    }
   }
 
   function end(text) {
     over = true;
     tapBtn.disabled = true;
-    resultEl.innerHTML = `<h2>${text}</h2><a class="btn" href="/">Back to games</a>`;
+    resultEl.innerHTML = `<h2>${esc(text)}</h2><a class="btn" href="/">Back to games</a>`;
     connection.close();
   }
 
   tapBtn.onclick = () => {
     if (over) return;
     mine += 1;
-    mineEl.textContent = String(mine);
+    renderScores();
     connection.broadcast('tap', { name, score: mine });
     checkEnd();
   };
+
+  // A late joiner must still see the other scores, so every player repeats
+  // their own score.
+  setInterval(() => {
+    if (!over) connection.broadcast('tap', { name, score: mine });
+  }, 2500);
 }
 
 main();

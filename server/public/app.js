@@ -126,7 +126,8 @@ async function renderHome() {
       }
       listEl.innerHTML = rooms
         .map((room) => {
-          const full = room.players >= (room.max_players || 2);
+          // max_players 0 means the room takes any number of players.
+          const full = (room.max_players || 0) > 0 && room.players >= room.max_players;
           return `
         <article class="room">
           <div style="flex:1">
