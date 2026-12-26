@@ -65,6 +65,22 @@
         #fire { grid-area: fire; height: 50px; }
         .wrap > p { grid-area: help; display: none; }
       }
+      /* The same layout for full screen turned by CSS: the wide side is 100vw. */
+      html.gc-wide .wrap {
+        grid-template-columns: minmax(0, 1fr) 190px;
+        grid-template-areas: "board hud" "board players" "board pad" "board fire" "board help";
+        align-items: start; min-width: 0;
+      }
+      html.gc-wide .wrap > * { min-width: 0; }
+      html.gc-wide canvas { grid-area: board; width: 100%; max-width: min(100%, calc((100vw - 58px) * 1.7778)); }
+      html.gc-wide .hud { grid-area: hud; flex-wrap: wrap; gap: 2px; font-size: 12px; line-height: 1.3; }
+      html.gc-wide .hud span { white-space: nowrap; }
+      html.gc-wide .players { grid-area: players; grid-template-columns: 1fr; align-content: start; }
+      html.gc-wide .pcard { font-size: 12px; padding: 6px 8px; }
+      html.gc-wide .pad { grid-area: pad; grid-template-columns: repeat(2, 1fr); }
+      html.gc-wide .pad button { height: 40px; font-size: 18px; padding: 0; }
+      html.gc-wide #fire { grid-area: fire; height: 50px; }
+      html.gc-wide .wrap > p { grid-area: help; display: none; }
     </style>
   </head>
   <body>

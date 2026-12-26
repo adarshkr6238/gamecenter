@@ -45,6 +45,17 @@
         .pad button { height: 46px; }
         .wrap > p { display: none; }
       }
+      /* The same layout for full screen turned by CSS: the wide side is 100vw. */
+      html.gc-wide .wrap {
+        grid-template-columns: minmax(0, 1fr) 170px;
+        grid-template-areas: "board hud" "board pad";
+        align-items: start;
+      }
+      html.gc-wide canvas { grid-area: board; width: 100%; max-width: min(100%, calc((100vw - 58px) * 1.7778)); }
+      html.gc-wide .hud { grid-area: hud; flex-direction: column; align-items: flex-start; gap: 4px; }
+      html.gc-wide .pad { grid-area: pad; flex-direction: column; }
+      html.gc-wide .pad button { height: 46px; }
+      html.gc-wide .wrap > p { display: none; }
     </style>
   </head>
   <body>

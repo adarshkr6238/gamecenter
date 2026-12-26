@@ -115,6 +115,19 @@ input:focus { outline: 2px solid var(--accent-dark); }
 }
 .menu .menu-item:active, .menu .menu-item:hover { background: #1d2633; }
 
+/* A browser that cannot lock the shape turns the page by CSS. The whole body
+   turns, so the menu, the chat dock and the game turn with it. */
+body.fs-rotate {
+  position: fixed; top: 0; left: 0;
+  width: 100vh; height: 100vw;
+  min-width: 0; min-height: 0; max-width: none; max-height: none;
+  padding: 0;
+  transform: rotate(90deg) translateY(-100%);
+  transform-origin: top left;
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+
 /* Full screen without the browser API: hide the page chrome, keep the menu. */
 body.fs-fallback .topbar { position: fixed; top: 0; right: 0; left: auto; background: transparent; border: 0; padding: 6px; z-index: 41; }
 body.fs-fallback .tb-left,
@@ -149,6 +162,17 @@ input, textarea, .msgs, .chat, .code {
   .dock { max-height: 100dvh; }
 }
 
+/* The same small header, for a page that full screen turned by CSS. */
+html.gc-wide .topbar { padding: 6px 10px; gap: 8px; }
+html.gc-wide .brand { font-size: 16px; }
+html.gc-wide .iconbtn { width: 34px; height: 34px; font-size: 16px; }
+html.gc-wide .view { padding: 8px 10px; max-width: none; }
+html.gc-wide .menu { top: 46px; }
+html.gc-wide h1 { font-size: 18px; margin: 0 0 6px; }
+html.gc-wide h2 { font-size: 15px; margin: 10px 0 6px; }
+html.gc-wide .muted { font-size: 13px; }
+html.gc-wide .dock { max-height: 100vw; }
+
 /* ---------- chat dock ---------- */
 .dock {
   position: fixed; left: 0; right: 0; bottom: 0; z-index: 30;
@@ -160,6 +184,7 @@ input, textarea, .msgs, .chat, .code {
 .dock .msgs { max-height: 30vh; overflow-y: auto; display: flex; flex-direction: column; gap: 4px; font-size: 14px; }
 .dock .who { color: var(--accent); font-weight: 600; }
 .dock .hint { font-size: 12px; color: var(--muted); margin: 0; }
+.dock .line.sys { color: var(--muted); font-style: italic; }
 .dock .row input { flex: 1; width: auto; }
 .mic.on { background: var(--accent); color: #04160d; border-color: var(--accent); }
 .dock .people { display: none; gap: 6px; max-height: 22vh; overflow-y: auto; }

@@ -26,6 +26,12 @@
         .pad button { height: 46px; }
         .view > p { display: none; }
       }
+      /* The same layout for full screen turned by CSS: the wide side is 100vw. */
+      html.gc-wide .view { display: grid; grid-template-columns: minmax(0, 1fr) 200px; gap: 10px; align-items: start; }
+      html.gc-wide canvas { width: min(100%, calc(100vw - 74px)); }
+      html.gc-wide .pad { grid-template-columns: repeat(3, 58px); }
+      html.gc-wide .pad button { height: 46px; }
+      html.gc-wide .view > p { display: none; }
     </style>
   </head>
   <body>

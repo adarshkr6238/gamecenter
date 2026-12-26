@@ -3,6 +3,11 @@
 // turned voice on. Signalling goes through the game's realtime connection, so a
 // match still holds one socket per player.
 
+// Voice is a mesh: each voice player holds one connection to every other voice
+// player. Ten players would need 45 connections on every phone, so voice stops
+// at a few players. Text chat has no limit.
+const MAX_VOICE = 5;
+
 const esc = (value) =>
   String(value).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
@@ -31,7 +36,7 @@ export function mountChat({ room, name, playerId }) {
     </div>
     <div class="people" id="people"></div>
     <div class="msgs" id="msgs"></div>
-    <p class="hint" id="hint">Text is always on. Voice works for every player in the room. A relay carries voice when phones cannot reach each other.</p>
+    <p class="hint" id="hint">Text is always on. Voice works for up to ${MAX_VOICE} players in a room. A relay carries voice when phones cannot reach each other.</p>
     <div class="row">
       <input id="chatText" maxlength="120" placeholder="Say something" />
       <button id="chatSend" type="button">Send</button>
@@ -92,6 +97,27 @@ export function mountChat({ room, name, playerId }) {
     msgs.scrollTop = msgs.scrollHeight;
   }
 
+  // A note from the app itself. It lands in the chat panel, so a player can
+  // read it later, and in the hint line.
+  function system(text) {
+    const line = document.createElement('div');
+    line.className = 'line sys';
+    line.textContent = text;
+    msgs.appendChild(line);
+    msgs.scrollTop = msgs.scrollHeight;
+    say(text);
+  }
+
+  const fullText = () => `Voice is full. Voice stops at ${MAX_VOICE} players in a room. Text chat still works.`;
+  const refusedText = (who) => `Voice is full. ${who} cannot join voice. Voice stops at ${MAX_VOICE} players. Text chat still works.`;
+  // One note for each player who was told no, so the panel stays readable.
+  const fullNoted = new Set();
+  function noteFull(who, key) {
+    if (fullNoted.has(key)) return;
+    fullNoted.add(key);
+    system(refusedText(who));
+  }
+
   // ------------------------------------------------------------ names
 
   function rememberName(id, value) {
@@ -105,10 +131,15 @@ export function mountChat({ room, name, playerId }) {
 
   // ------------------------------------------------------------ voice list
 
+  // The number of other voice players this phone can hold. This player counts
+  // as one of the group.
+  const voiceRoomLeft = () => peers.size < MAX_VOICE - 1;
+
   function peerRow(id) {
     if (!id || id === playerId) return null;
     let peer = peers.get(id);
     if (!peer) {
+      if (!voiceRoomLeft()) return null; // no new connection above the limit
       peer = { id, pc: null, relay: false, retries: 0, audio: null, muted: false, micOff: false };
       peers.set(id, peer);
     }
@@ -138,7 +169,7 @@ export function mountChat({ room, name, playerId }) {
       row.append(label, btn);
       people.appendChild(row);
     }
-    voiceBtn.textContent = micOn ? `Voice: on (${list.length + 1})` : 'Voice: off';
+    voiceBtn.textContent = micOn ? `Voice: on (${list.length + 1}/${MAX_VOICE})` : 'Voice: off';
     voiceBtn.classList.toggle('on', micOn);
     micBtn.hidden = !micOn;
     micBtn.textContent = micMuted ? 'Mic: muted' : 'Mic: on';
@@ -170,6 +201,7 @@ export function mountChat({ room, name, playerId }) {
     if (!peer) return;
     dropConnection(peer);
     peers.delete(id);
+    fullNoted.delete(id);
     paint();
   }
 
@@ -319,6 +351,7 @@ export function mountChat({ room, name, playerId }) {
     }
     micOn = true;
     micMuted = false;
+    fullNoted.clear();
     send('voice-join', { name });
     say('Voice on. Every player in the room can hear you.');
     paint();
@@ -388,7 +421,15 @@ export function mountChat({ room, name, playerId }) {
     if (message.event === 'voice-join') {
       if (!micOn) return;
       rememberName(from, data.name);
-      peerRow(from);
+      // A big voice group would overload this phone. Say no and say why.
+      if (!peerRow(from)) {
+        if (!voiceRoomLeft()) {
+          send('voice-full', { to: from, name });
+          noteFull(nameOf(from), from);
+        }
+        paint();
+        return;
+      }
       // Answer with my own name, so the new player can name me. The lower id
       // then makes the offer, whichever of us joined last.
       send('voice-here', { to: from, name });
@@ -399,9 +440,23 @@ export function mountChat({ room, name, playerId }) {
     if (message.event === 'voice-here') {
       if (!micOn || data.to !== playerId) return;
       rememberName(from, data.name);
-      peerRow(from);
+      if (!peerRow(from)) {
+        if (!voiceRoomLeft()) {
+          send('voice-full', { to: from, name });
+          noteFull(nameOf(from), from);
+        }
+        paint();
+        return;
+      }
       paint();
       maybeOffer(from);
+      return;
+    }
+    if (message.event === 'voice-full') {
+      // Another player has no room for one more voice connection.
+      if (data.to !== playerId) return;
+      rememberName(from, data.name);
+      noteFull(nameOf(from), from);
       return;
     }
     if (message.event === 'voice-leave') {
@@ -417,6 +472,12 @@ export function mountChat({ room, name, playerId }) {
     }
     if (message.event === 'voice-offer') {
       if (!micOn || data.to !== playerId || playerId < from) return;
+      // At the limit this phone takes no new connection, so it sends no answer.
+      if (!peers.has(from) && !voiceRoomLeft()) {
+        send('voice-full', { to: from, name });
+        noteFull(nameOf(from), from);
+        return;
+      }
       acceptOffer(from, data.sdp, !!data.relay, data.name);
       return;
     }
@@ -451,6 +512,7 @@ export function mountChat({ room, name, playerId }) {
     me: String(playerId).slice(0, 8),
     micOn,
     micMuted,
+    max: MAX_VOICE,
     relayKind,
     peers: [...peers.values()].map((peer) => ({
       id: String(peer.id).slice(0, 8),

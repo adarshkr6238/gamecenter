@@ -50,10 +50,12 @@ There is **no LAN mode**. A match needs the internet.
    that the player is a member of that room in D1.
 5. The Sites realtime room carries presence and game events. A room holds 32
    connections and each message is at most 16 KiB.
-6. Voice chat is WebRTC, and it is a mesh: every player in the room holds one
-   connection to every other player who turned voice on, so any number of
-   players hear each other. `GET /api/ice` returns STUN plus a TURN relay, so
-   two phones on strict mobile networks can still hear each other.
+6. Voice chat is WebRTC, and it is a mesh: every player with voice on holds one
+   connection to every other player with voice on. A mesh grows fast, so voice
+   stops at 5 players in a room. A phone above that limit takes no new voice
+   connection, and the chat panel says why. Text chat has no limit.
+   `GET /api/ice` returns STUN plus a TURN relay, so two phones on strict
+   mobile networks can still hear each other.
    - Each player can switch voice off and on, mute and unmute their own mic,
      and mute or unmute each other player in the chat panel. A muted player
      stays in the call and keeps hearing the others.
@@ -87,7 +89,10 @@ the other can use a browser; no extra setup is needed.
 - Desktop input works too: Devil Run uses the arrow keys or A/D and Space, and
   Snake uses the arrow keys. The touch buttons stay for phones.
 - **Full screen** asks for the real full screen view, then tries to lock the
-  screen to landscape. A browser that refuses keeps its own shape.
+  screen to landscape. When the browser has no lock (Safari on iPhone, for
+  one), the page turns itself by CSS and keeps the landscape layout, so a
+  phone held upright still shows the game the wide way. A second tap on
+  **Full screen** turns it back.
 - Long press on a button or a game board does not open the copy/paste menu. Text
   in a chat message or an input stays selectable.
 - **Chat** opens a panel with text chat and a microphone button. Chat uses the

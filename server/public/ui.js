@@ -80,18 +80,51 @@ for (const link of document.querySelectorAll('.topbar .tb-left .iconbtn')) {
 
 const fsBtn = document.querySelector('#fs');
 const isFs = () => Boolean(document.fullscreenElement || document.webkitFullscreenElement);
+const canFs = () =>
+  Boolean(document.documentElement.requestFullscreen || document.documentElement.webkitRequestFullscreen);
+
+// A phone held upright: the games need the wide side of the screen.
+const uprightPhone = () =>
+  matchMedia('(orientation: portrait)').matches && matchMedia('(hover: none)').matches;
+
+// The pages use their landscape layout on a wide, short screen, and also on a
+// page that full screen turned by CSS. The wide side is then 100vw.
+const wideScreen = matchMedia('(orientation: landscape) and (max-height: 620px)');
+function paintWide() {
+  const wide = wideScreen.matches || document.body.classList.contains('fs-rotate');
+  document.documentElement.classList.toggle('gc-wide', wide);
+}
+wideScreen.addEventListener?.('change', paintWide);
+
+// Turn the page by CSS when the browser has no orientation lock. iOS Safari has
+// none, and Chrome locks the shape only inside full screen.
+function setRotate(on) {
+  document.body.classList.toggle('fs-rotate', Boolean(on) && uprightPhone());
+  paintWide();
+}
 
 // A phone that allows only one screen shape gets landscape for the games.
+// The lock works only after the page is in full screen, and a few browsers
+// refuse it, so this reports back whether the shape is locked.
 async function lockLandscape(on) {
-  try {
-    if (on) {
-      if (screen.orientation?.lock) await screen.orientation.lock('landscape');
-    } else if (screen.orientation?.unlock) {
-      screen.orientation.unlock();
-    }
-  } catch {
-    // A browser that refuses keeps its own shape.
+  const o = screen.orientation;
+  if (!on) {
+    setRotate(false);
+    try {
+      o?.unlock?.();
+    } catch {}
+    return;
   }
+  if (o?.lock) {
+    for (const shape of ['landscape', 'landscape-primary']) {
+      try {
+        await o.lock(shape);
+        setRotate(false);
+        return;
+      } catch {}
+    }
+  }
+  setRotate(true);
 }
 
 function paintFs() {
@@ -100,29 +133,41 @@ function paintFs() {
   fsBtn.textContent = on ? 'Exit full screen' : 'Full screen';
 }
 
+async function enterFullScreen() {
+  if (isFs()) return true;
+  if (!canFs()) return false;
+  const root = document.documentElement;
+  try {
+    await (root.requestFullscreen || root.webkitRequestFullscreen).call(root);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+async function exitFullScreen() {
+  if (!isFs()) return;
+  try {
+    await (document.exitFullscreen || document.webkitExitFullscreen).call(document);
+  } catch {}
+}
+
 async function toggleFullScreen() {
-  if (document.body.classList.contains('fs-fallback')) {
+  if (isFs() || document.body.classList.contains('fs-fallback')) {
+    await exitFullScreen();
     document.body.classList.remove('fs-fallback');
-    lockLandscape(false);
+    await lockLandscape(false);
     paintFs();
     return;
   }
-  const root = document.documentElement;
-  const request = root.requestFullscreen || root.webkitRequestFullscreen;
-  try {
-    if (isFs()) {
-      await (document.exitFullscreen || document.webkitExitFullscreen).call(document);
-      lockLandscape(false);
-    } else {
-      if (!request) throw new Error('no full screen');
-      await request.call(root);
-      lockLandscape(true);
-    }
-  } catch {
-    // Some WebViews refuse the browser API. Hide the page chrome instead.
-    document.body.classList.toggle('fs-fallback');
-  }
+  // Some WebViews refuse the browser API. Hide the page chrome instead.
+  if (!(await enterFullScreen())) document.body.classList.add('fs-fallback');
+  await lockLandscape(true);
   paintFs();
+  // A lock can fail when the page lands in full screen a moment later.
+  setTimeout(() => {
+    if (isFs() || document.body.classList.contains('fs-fallback')) lockLandscape(true).then(paintFs);
+  }, 400);
 }
 
 if (fsBtn) {
@@ -132,9 +177,23 @@ if (fsBtn) {
     closeMenu();
     toggleFullScreen();
   };
-  document.addEventListener('fullscreenchange', paintFs);
-  document.addEventListener('webkitfullscreenchange', paintFs);
+  const onFsChange = () => {
+    if (isFs()) {
+      // The shape can be locked now, and only now, in some browsers.
+      lockLandscape(true).then(paintFs);
+    }
+    paintFs();
+  };
+  document.addEventListener('fullscreenchange', onFsChange);
+  document.addEventListener('webkitfullscreenchange', onFsChange);
+  // A phone turned back upright keeps the page landscape while full screen.
+  const onShape = () => {
+    if (isFs() || document.body.classList.contains('fs-fallback')) lockLandscape(true);
+  };
+  screen.orientation?.addEventListener?.('change', onShape);
+  matchMedia('(orientation: portrait)').addEventListener?.('change', onShape);
   paintFs();
+  paintWide();
 }
 
 // Back links that use browser history hide themselves when there is no history.

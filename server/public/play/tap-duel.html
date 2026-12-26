@@ -31,6 +31,13 @@
         #result { grid-column: 2; grid-row: 3; }
         .big { font-size: 28px; }
       }
+      /* The same layout for full screen turned by CSS: the wide side is 100vw. */
+      html.gc-wide .view { display: grid; grid-template-columns: minmax(0, 1fr) 220px; gap: 8px; align-items: start; }
+      html.gc-wide .tap { grid-column: 1; grid-row: 1 / span 3; height: calc(100vw - 80px); }
+      html.gc-wide .scores { grid-column: 2; grid-row: 1; }
+      html.gc-wide .view > p { grid-column: 2; grid-row: 2; margin: 0; }
+      html.gc-wide #result { grid-column: 2; grid-row: 3; }
+      html.gc-wide .big { font-size: 28px; }
     </style>
   </head>
   <body>

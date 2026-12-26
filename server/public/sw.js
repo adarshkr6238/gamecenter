@@ -2,7 +2,7 @@
 // first, so a new deploy shows at once. The cache only answers when the network
 // fails. API calls are never cached.
 
-const CACHE = 'gc-shell-v9';
+const CACHE = 'gc-shell-v11';
 
 // Sites serves pages without the .html suffix, so the shell lists those paths.
 const SHELL = [
