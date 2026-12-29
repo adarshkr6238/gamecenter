@@ -25,15 +25,22 @@
          never hides under it. */
       #timerBox {
         position: fixed; top: calc(var(--tb, 60px) + 6px); left: 50%; transform: translateX(-50%);
-        text-align: center; background: rgba(13, 17, 23, 0.72);
-        border: 1px solid var(--line); border-radius: 12px; padding: 2px 14px;
+        text-align: center; background: rgba(13, 17, 23, 0.66);
+        border: 1px solid rgba(125, 249, 255, 0.35); border-radius: 12px; padding: 2px 14px;
+        backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+        box-shadow: 0 0 22px rgba(76, 224, 210, 0.22), inset 0 0 14px rgba(76, 224, 210, 0.08);
       }
-      #timer { font-size: 20px; font-weight: 800; letter-spacing: 1px; line-height: 1.2; }
+      #timer {
+        font-size: 20px; font-weight: 800; letter-spacing: 1px; line-height: 1.2;
+        color: #dffaff; text-shadow: 0 0 10px rgba(125, 249, 255, 0.7);
+      }
       #phase { display: block; font-size: 11px; color: var(--muted); }
       #rank {
         position: fixed; top: calc(var(--tb, 60px) + 6px); right: 8px; min-width: 132px;
-        background: rgba(13, 17, 23, 0.74); border: 1px solid var(--line);
+        background: rgba(10, 15, 26, 0.62); border: 1px solid rgba(110, 168, 255, 0.3);
         border-radius: 12px; padding: 6px 8px;
+        backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+        box-shadow: 0 0 18px rgba(76, 141, 255, 0.16);
       }
       #rank .row {
         display: flex; justify-content: space-between; gap: 8px;
@@ -51,9 +58,14 @@
       #banner {
         position: fixed; top: calc(var(--tb, 60px) + 66px); left: 50%; transform: translateX(-50%);
         font-size: 16px; font-weight: 800; letter-spacing: 0.5px; text-align: center;
-        color: #ffb347; text-shadow: 0 0 12px rgba(255, 140, 0, 0.7); white-space: nowrap;
+        color: #ffb347; text-shadow: 0 0 12px rgba(255, 140, 0, 0.8); white-space: nowrap;
+        animation: bannerGlow 1.6s ease-in-out infinite;
       }
-      #banner.start { color: #7df9ff; text-shadow: 0 0 12px rgba(125, 249, 255, 0.6); }
+      @keyframes bannerGlow {
+        0%, 100% { opacity: 0.78; }
+        50% { opacity: 1; }
+      }
+      #banner.start { color: #7df9ff; text-shadow: 0 0 16px rgba(125, 249, 255, 0.8); }
       #waiting {
         position: fixed; left: 50%; top: 46%; transform: translate(-50%, -50%);
         background: rgba(13, 17, 23, 0.85); border: 1px solid var(--line);
@@ -86,21 +98,37 @@
       }
       #attack {
         width: 86px; height: 86px; padding: 0; border-radius: 50%;
-        font-weight: 800; font-size: 13px; background: #35d07f; color: #04160d;
-        touch-action: none;
+        font-weight: 800; font-size: 13px; background: radial-gradient(circle at 35% 30%, #8dffc4, #35d07f 55%, #128a4c);
+        color: #04160d; touch-action: none;
+        border: 2px solid rgba(190, 255, 220, 0.85);
+        box-shadow: 0 0 26px rgba(53, 208, 127, 0.55), inset 0 0 18px rgba(255, 255, 255, 0.25);
       }
       #dash {
         width: 64px; height: 64px; padding: 0; border-radius: 50%;
-        font-weight: 700; font-size: 12px; background: rgba(76, 141, 255, 0.92);
-        color: #fff; touch-action: none;
+        font-weight: 700; font-size: 12px; background: radial-gradient(circle at 35% 30%, #a8cbff, #4c8dff 55%, #1c3fa8);
+        color: #fff; touch-action: none; border: 2px solid rgba(190, 220, 255, 0.8);
+        box-shadow: 0 0 22px rgba(76, 141, 255, 0.55), inset 0 0 16px rgba(255, 255, 255, 0.22);
       }
-      #attack.cool, #dash.cool { opacity: 0.4; }
+      #attack.cool, #dash.cool { opacity: 0.4; box-shadow: none; }
+      #joyBase {
+        box-shadow: 0 0 22px rgba(53, 208, 127, 0.35);
+        backdrop-filter: blur(2px); -webkit-backdrop-filter: blur(2px);
+      }
+      #joyKnob {
+        background: radial-gradient(circle at 35% 30%, #b6ffdb, #35d07f 60%, #10965a);
+        box-shadow: 0 0 18px rgba(53, 208, 127, 0.8);
+      }
       #overlay {
         position: fixed; inset: 0; z-index: 20; display: none; place-items: center;
         background: rgba(5, 7, 12, 0.86); padding: 14px; overflow-y: auto;
       }
       #overlay.on { display: grid; }
-      #overlay .card { max-width: 430px; width: 100%; text-align: center; max-height: 96vh; overflow-y: auto; }
+      #overlay .card {
+        max-width: 430px; width: 100%; text-align: center; max-height: 96vh; overflow-y: auto;
+        border: 1px solid rgba(125, 249, 255, 0.3);
+        box-shadow: 0 0 40px rgba(76, 224, 210, 0.18), 0 0 90px rgba(76, 141, 255, 0.14);
+      }
+      #verdict { letter-spacing: 1px; text-shadow: 0 0 14px rgba(125, 249, 255, 0.45); }
       #verdict { margin: 0; }
       #verdict.win { color: #ffd166; text-shadow: 0 0 18px rgba(255, 209, 102, 0.8); animation: pop 0.6s ease-out; }
       @keyframes pop { 0% { transform: scale(0.7); opacity: 0; } 100% { transform: scale(1); opacity: 1; } }
