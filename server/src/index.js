@@ -61,6 +61,9 @@ async function ensureSchema(env) {
     seed.bind('g_rift', 'rift-rush', 'Rift Rush',
       'Top-down arena survival. Grab fragments, knock rivals into the void, and keep your score. Any number of players.',
       'local', '/play/rift-rush.html', 2, 0, 1, 0, Date.now()),
+    seed.bind('g_rivals', 'web-rivals', 'Web Rivals',
+      'Arena shooter for up to 6 players. Rocket jumps, slides and fast fights. Best on a computer with a mouse.',
+      'local', '/play/web-rivals/', 2, 6, 1, 2, Date.now()),
     seed.bind('g_worm', 'wormzone', 'WormZone',
       'Dig in and blow the ground apart. Turn-based artillery. Any number of players.',
       'local', '/play/wormzone.html', 2, 0, 1, 1, Date.now()),
@@ -74,7 +77,7 @@ async function ensureSchema(env) {
       'local', '/play/snake.html', 1, 1, 0, 20, Date.now()),
   ]);
   // Existing rows keep their old limit, so lift it here as well.
-  await env.DB.prepare('UPDATE games SET max_players = 0 WHERE online = 1').run();
+  await env.DB.prepare("UPDATE games SET max_players = 0 WHERE online = 1 AND slug <> 'web-rivals'").run();
   schemaReady = true;
 }
 
@@ -157,7 +160,7 @@ async function joinRoom(code, request, env) {
 
 async function getRoom(code, env) {
   if (!ROOM_CODE.test(code)) return json({ error: 'invalid code' }, 400);
-  const room = await env.DB.prepare('SELECT code, game_slug, status, updated_at FROM rooms WHERE code = ?').bind(code).first();
+  const room = await env.DB.prepare('SELECT code, game_slug, host_id, status, updated_at FROM rooms WHERE code = ?').bind(code).first();
   if (!room) return json({ error: 'room not found' }, 404);
   const { results } = await env.DB.prepare(
     'SELECT player_id, name, joined_at FROM room_members WHERE room_code = ? ORDER BY joined_at',

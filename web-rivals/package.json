@@ -1,0 +1,22 @@
+{
+  "name": "web-rivals",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "GameCenter port of georgi/web-rivals — movement-tech arena FPS (Three.js + Rapier).",
+  "workspaces": [
+    "shared",
+    "client",
+    "server"
+  ],
+  "scripts": {
+    "build": "npm run build -w @rivals/client",
+    "dev": "npm run dev -w @rivals/client",
+    "test": "vitest run",
+    "typecheck": "tsc -p shared/tsconfig.json && tsc -p client/tsconfig.json && tsc -p server/tsconfig.json"
+  },
+  "devDependencies": {
+    "typescript": "^5.7.2",
+    "vitest": "^2.1.8"
+  }
+}

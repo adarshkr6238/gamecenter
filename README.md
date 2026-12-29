@@ -10,8 +10,9 @@ It is one web app, so every platform gets the same games.
 The catalogue, rooms and online matches run on a Freebuff Sites Worker (free plan).
 
 **Status:** early prototype. Four online games for any number of players
-(Rift Rush, WormZone, Devil Run, Tap Duel), one offline game (Snake), room codes,
-text chat and voice chat work on the production site.
+(Rift Rush, WormZone, Devil Run, Tap Duel), one online arena shooter for up to
+6 players (Web Rivals), one offline game (Snake), room codes, text chat and
+voice chat work on the production site.
 An Android app with a launcher icon exists (version 0.2.0). Sign-in, game uploads
 and the admin dashboard are not built yet.
 
@@ -28,6 +29,7 @@ server/               Freebuff Sites Worker + web app (no build step)
   schema.sql          D1 tables
 deploy.manifest.json  Sites deploy manifest (realtime: true)
 freebuff-realtime/    Local realtime helper from Sites; server.js is used at runtime
+web-rivals/           Web Rivals source (Three.js). Builds into public/play/web-rivals/
 android/              Kotlin WebView app (no AndroidX, one activity)
 migration/            Earlier GameHub analysis (reference only, not used)
 ```
@@ -153,6 +155,25 @@ in one room. It is an original level and art, not a copy of any existing game.
 
 A tap race for any number of players in one room. Each page shows every
 player's score. The first player to 50 taps wins.
+
+### Web Rivals
+
+A first-person arena shooter for up to 6 players in one room, one against all.
+First to 15 frags wins, then the room starts a new match by itself. It is a port
+of the open project [georgi/web-rivals](https://github.com/georgi/web-rivals)
+(Three.js, Rapier, TypeScript). All art and sound are made in code.
+
+- Sprint, slide and rocket-jump. Four weapons: rifle, rocket launcher, knife
+  and grenade.
+- Controls: `WASD` to move, mouse to look, `Shift` to sprint, `Ctrl` or `C` to
+  slide, `Space` to jump, left click to fire, `1`-`4` to pick a weapon, `R` to
+  reload. A mouse and a keyboard are needed.
+- The room creator's tab runs the match and checks every hit. The other tabs
+  send their own movement and read the match state. If the host closes the tab,
+  the other players go back to the start panel.
+- A room holds 6 players. A full room says Full on the home screen.
+- The game builds to fixed file names under `server/public/play/web-rivals/`.
+  To rebuild it: `cd web-rivals && npm install && npm run build`.
 
 ## Free plan limits that shape the design
 
