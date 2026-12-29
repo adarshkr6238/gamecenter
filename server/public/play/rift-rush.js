@@ -707,7 +707,9 @@ function stepMe(dt) {
     if (elapsed >= me.respawnAt && elapsed < MATCH) respawn();
     return;
   }
-  if (elapsed < 0) return;
+  // The countdown and the wait for a second player still let a drone move, so
+  // the joystick never feels dead. A drone can not fall before the start.
+  const warmup = elapsed < 0;
 
   const ctrl = me.knockT > 0 ? 0.18 : 1;
   const k = Math.min(1, dt * 12);
@@ -723,10 +725,25 @@ function stepMe(dt) {
 
   const vx = me.vx + me.kvx + me.dvx;
   const vy = me.vy + me.kvy + me.dvy;
-  me.x = clamp(me.x + vx * dt, 0, WORLD);
-  me.y = clamp(me.y + vy * dt, 0, WORLD);
+  const nx = clamp(me.x + vx * dt, 0, WORLD);
+  const ny = clamp(me.y + vy * dt, 0, WORLD);
 
-  if (onPlatform(me.x, me.y, elapsed)) {
+  if (warmup) {
+    // Before the start the discs are a safe floor: bump into the void, no fall.
+    if (onPlatform(nx, ny, 0)) {
+      me.x = nx;
+      me.y = ny;
+    } else {
+      me.vx *= 0.3;
+      me.vy *= 0.3;
+    }
+    me.fallT = 0;
+  } else {
+    me.x = nx;
+    me.y = ny;
+  }
+
+  if (warmup || onPlatform(me.x, me.y, elapsed)) {
     me.fallT = Math.max(0, me.fallT - dt * 3);
   } else {
     me.fallT += dt;
@@ -744,7 +761,7 @@ function stepMe(dt) {
     me.angle = Math.atan2(moveY, moveX);
   }
 
-  collect();
+  if (!warmup) collect();
 }
 
 function stepPeers(dt) {
