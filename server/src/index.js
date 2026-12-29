@@ -58,6 +58,9 @@ async function ensureSchema(env) {
   );
   await env.DB.batch([
     // max_players 0 means no limit: any number of players can join the room.
+    seed.bind('g_rift', 'rift-rush', 'Rift Rush',
+      'Top-down arena survival. Grab fragments, knock rivals into the void, and keep your score. Any number of players.',
+      'local', '/play/rift-rush.html', 2, 0, 1, 0, Date.now()),
     seed.bind('g_worm', 'wormzone', 'WormZone',
       'Dig in and blow the ground apart. Turn-based artillery. Any number of players.',
       'local', '/play/wormzone.html', 2, 0, 1, 1, Date.now()),

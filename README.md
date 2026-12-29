@@ -9,9 +9,9 @@ It is one web app, so every platform gets the same games.
 
 The catalogue, rooms and online matches run on a Freebuff Sites Worker (free plan).
 
-**Status:** early prototype. Three online games for any number of players
-(WormZone, Devil Run, Tap Duel), one offline game (Snake), room codes, text chat
-and voice chat work on the production site.
+**Status:** early prototype. Four online games for any number of players
+(Rift Rush, WormZone, Devil Run, Tap Duel), one offline game (Snake), room codes,
+text chat and voice chat work on the production site.
 An Android app with a launcher icon exists (version 0.2.0). Sign-in, game uploads
 and the admin dashboard are not built yet.
 
@@ -97,6 +97,33 @@ the other can use a browser; no extra setup is needed.
   in a chat message or an input stays selectable.
 - **Chat** opens a panel with text chat and a microphone button. Chat uses the
   same realtime socket as the game, so the two never compete.
+
+### Rift Rush
+
+A top-down survival arena for any number of players in one room. A match lasts
+4 minutes and the highest score wins. It is a new game.
+
+- Collect energy: small fragment +1, energy crystal +3, reactor core +8. The
+  core appears in the middle every 22 seconds, with a warning first.
+- **Attack** sends a shockwave in the direction you aim. It pushes rivals away,
+  and a push near the edge throws them into the void. Cooldown 4 seconds.
+- **Dash** is a short burst of speed. Use it to dodge a wave or to reach the
+  core first. Cooldown 3 seconds.
+- A drone that falls into the void loses **all** its points. Its points fall
+  around the spot as shards, and anyone can pick them up. It respawns after 2
+  seconds with 1 second of spawn protection. An elimination gives +5 points.
+- The arena is a central disc, a middle ring and an outer ring of discs over the
+  void. Discs flash red, then break: the outer ring goes from 1:08, half of the
+  middle ring from 2:08. The last 25 seconds keep only the centre and four discs.
+- The top three players carry a glowing ring, so they are easy to find. The
+  leaderboard sits top right and updates live.
+- Controls: WASD or the left joystick to move, the right side to aim, the
+  **ATTACK** and **DASH** buttons (mouse, left click and Space on a computer).
+- The arena, the fragments, the reactor cores and the collapse times all come
+  from the room code and the match clock, so every phone builds the same world.
+  Each phone moves its own drone. A wave is a request; every phone pushes its
+  own drone. The lowest player id in the room owns the clock.
+- A realtime room holds 32 connections, so a room can hold up to 32 players.
 
 ### WormZone
 

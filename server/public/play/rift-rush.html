@@ -1,0 +1,187 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#05070c" />
+    <title>Rift Rush</title>
+    <link rel="icon" href="/icon.png" />
+    <link rel="apple-touch-icon" href="/icon.png" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="GameCenter" />
+    <link rel="stylesheet" href="/style.css" />
+    <style>
+      body.rr { overflow: hidden; padding: 0; background: #05070c; }
+      #board {
+        position: fixed; inset: 0; width: 100%; height: 100%;
+        display: block; z-index: 0; touch-action: none;
+      }
+      /* HUD sits over the arena and never takes a touch from the controls. */
+      #hud { position: fixed; inset: 0; z-index: 4; pointer-events: none; }
+      /* --tb is the real height of the top bar, measured by the game, so the HUD
+         never hides under it. */
+      #timerBox {
+        position: fixed; top: calc(var(--tb, 60px) + 6px); left: 50%; transform: translateX(-50%);
+        text-align: center; background: rgba(13, 17, 23, 0.72);
+        border: 1px solid var(--line); border-radius: 12px; padding: 2px 14px;
+      }
+      #timer { font-size: 20px; font-weight: 800; letter-spacing: 1px; line-height: 1.2; }
+      #phase { display: block; font-size: 11px; color: var(--muted); }
+      #rank {
+        position: fixed; top: calc(var(--tb, 60px) + 6px); right: 8px; min-width: 132px;
+        background: rgba(13, 17, 23, 0.74); border: 1px solid var(--line);
+        border-radius: 12px; padding: 6px 8px;
+      }
+      #rank .row {
+        display: flex; justify-content: space-between; gap: 8px;
+        font-size: 12px; line-height: 1.55;
+      }
+      #rank .row .pos { color: var(--muted); width: 12px; }
+      #rank .row .nm { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+      #rank .row .sc { font-weight: 700; }
+      #rank .row.top1 { color: #ffd166; }
+      #rank .row.top2 { color: #cfd8e3; }
+      #rank .row.top3 { color: #e09a5c; }
+      #rank .row.me { font-weight: 800; color: #fff; }
+      #rank .row.me .nm::after { content: ' (you)'; font-weight: 500; color: var(--muted); font-size: 10px; }
+      #rank .sep { border-top: 1px solid var(--line); margin: 3px 0; }
+      #banner {
+        position: fixed; top: calc(var(--tb, 60px) + 66px); left: 50%; transform: translateX(-50%);
+        font-size: 16px; font-weight: 800; letter-spacing: 0.5px; text-align: center;
+        color: #ffb347; text-shadow: 0 0 12px rgba(255, 140, 0, 0.7); white-space: nowrap;
+      }
+      #banner.start { color: #7df9ff; text-shadow: 0 0 12px rgba(125, 249, 255, 0.6); }
+      #waiting {
+        position: fixed; left: 50%; top: 46%; transform: translate(-50%, -50%);
+        background: rgba(13, 17, 23, 0.85); border: 1px solid var(--line);
+        border-radius: 14px; padding: 10px 18px; text-align: center; font-size: 14px;
+      }
+      #waiting[hidden] { display: none; }
+      #hitflash {
+        position: fixed; inset: 0; z-index: 3; pointer-events: none; opacity: 0;
+        background: radial-gradient(circle, transparent 55%, rgba(255, 60, 60, 0.5) 100%);
+        transition: opacity 0.12s;
+      }
+      /* Touch zones: move on the left, aim on the right, buttons in the corner. */
+      .zone { position: fixed; bottom: 0; height: 66%; z-index: 7; touch-action: none; }
+      #joy { left: 0; width: 55%; }
+      #aim { right: 0; width: 45%; }
+      #joyBase {
+        position: fixed; width: 124px; height: 124px; margin: -62px 0 0 -62px;
+        border-radius: 50%; border: 2px solid rgba(255, 255, 255, 0.28);
+        background: rgba(255, 255, 255, 0.06); display: none; pointer-events: none;
+      }
+      #joyBase.on { display: block; }
+      #joyKnob {
+        position: absolute; left: 50%; top: 50%; width: 54px; height: 54px;
+        margin: -27px 0 0 -27px; border-radius: 50%;
+        background: rgba(53, 208, 127, 0.55); border: 2px solid #35d07f;
+      }
+      #btns {
+        position: fixed; right: 12px; bottom: 14px; z-index: 8;
+        display: flex; align-items: flex-end; gap: 10px;
+      }
+      #attack {
+        width: 86px; height: 86px; padding: 0; border-radius: 50%;
+        font-weight: 800; font-size: 13px; background: #35d07f; color: #04160d;
+        touch-action: none;
+      }
+      #dash {
+        width: 64px; height: 64px; padding: 0; border-radius: 50%;
+        font-weight: 700; font-size: 12px; background: rgba(76, 141, 255, 0.92);
+        color: #fff; touch-action: none;
+      }
+      #attack.cool, #dash.cool { opacity: 0.4; }
+      #overlay {
+        position: fixed; inset: 0; z-index: 20; display: none; place-items: center;
+        background: rgba(5, 7, 12, 0.86); padding: 14px; overflow-y: auto;
+      }
+      #overlay.on { display: grid; }
+      #overlay .card { max-width: 430px; width: 100%; text-align: center; max-height: 96vh; overflow-y: auto; }
+      #verdict { margin: 0; }
+      #verdict.win { color: #ffd166; text-shadow: 0 0 18px rgba(255, 209, 102, 0.8); animation: pop 0.6s ease-out; }
+      @keyframes pop { 0% { transform: scale(0.7); opacity: 0; } 100% { transform: scale(1); opacity: 1; } }
+      #finalList { display: grid; gap: 4px; margin: 8px 0; text-align: left; }
+      #finalList .fl {
+        display: flex; justify-content: space-between; gap: 10px; font-size: 14px;
+        padding: 4px 8px; border-radius: 8px; background: #1a2230;
+      }
+      #finalList .fl.me { border: 1px solid var(--accent); }
+      #finalList .fl .nm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+      #stats { display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px; margin: 8px 0; text-align: left; font-size: 13px; }
+      #stats div { background: #1a2230; border-radius: 8px; padding: 6px 8px; }
+      #stats b { display: block; font-size: 16px; }
+      /* A narrow screen: the leaderboard moves under the clock, so the two
+         boxes never sit on top of each other. */
+      @media (max-width: 560px) {
+        #rank { top: calc(var(--tb, 60px) + 60px); min-width: 118px; }
+        #banner { top: calc(var(--tb, 60px) + 122px); }
+      }
+      /* A short screen: keep the HUD small so the arena stays clear. */
+      @media (orientation: landscape) and (max-height: 480px) {
+        #timer { font-size: 17px; }
+        #phase { font-size: 10px; }
+        #rank { padding: 4px 6px; }
+        #rank .row { font-size: 11px; line-height: 1.45; }
+        #banner { font-size: 14px; }
+        #attack { width: 74px; height: 74px; }
+        #dash { width: 56px; height: 56px; }
+      }
+      html.gc-wide #timer { font-size: 17px; }
+      html.gc-wide #phase { font-size: 10px; }
+      html.gc-wide #rank { padding: 4px 6px; }
+      html.gc-wide #rank .row { font-size: 11px; line-height: 1.45; }
+      html.gc-wide #banner { font-size: 14px; }
+      html.gc-wide #attack { width: 74px; height: 74px; }
+      html.gc-wide #dash { width: 56px; height: 56px; }
+    </style>
+  </head>
+  <body class="rr">
+    <header class="topbar">
+      <div class="tb-left">
+        <a class="iconbtn" href="/" aria-label="Back" title="Back">‹</a>
+        <a class="brand" href="/">GameCenter</a>
+      </div>
+      <div class="tb-right">
+        <span id="status" class="muted">Connecting…</span>
+        <button id="fs" class="iconbtn" type="button" aria-label="Full screen">⛶</button>
+      </div>
+    </header>
+
+    <canvas id="board"></canvas>
+    <div id="hitflash"></div>
+
+    <div id="hud">
+      <div id="timerBox"><b id="timer">4:00</b><span id="phase">Get ready</span></div>
+      <div id="rank"></div>
+      <div id="banner"></div>
+      <div id="waiting">Waiting for more players… Share the room code <b id="roomCode">—</b>.</div>
+    </div>
+
+    <div id="joy" class="zone" aria-label="Move"></div>
+    <div id="aim" class="zone" aria-label="Aim"></div>
+    <div id="joyBase"><div id="joyKnob"></div></div>
+    <div id="btns">
+      <button id="dash" type="button">DASH</button>
+      <button id="attack" type="button">ATTACK</button>
+    </div>
+
+    <div id="overlay">
+      <div class="card stack">
+        <h2 id="verdict">Time!</h2>
+        <div id="finalList"></div>
+        <div id="stats"></div>
+        <div class="row" style="justify-content: center">
+          <button id="again" type="button">Play again</button>
+          <a class="ghost btn" href="/">Back to games</a>
+        </div>
+      </div>
+    </div>
+
+    <script type="module" src="/ui.js"></script>
+    <script type="module" src="/play/rift-rush.js"></script>
+  </body>
+</html>

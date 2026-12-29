@@ -2,7 +2,7 @@
 // first, so a new deploy shows at once. The cache only answers when the network
 // fails. API calls are never cached.
 
-const CACHE = 'gc-shell-v11';
+const CACHE = 'gc-shell-v12';
 
 // Sites serves pages without the .html suffix, so the shell lists those paths.
 const SHELL = [
@@ -21,6 +21,8 @@ const SHELL = [
   '/play/snake.js',
   '/play/wormzone',
   '/play/wormzone.js',
+  '/play/rift-rush',
+  '/play/rift-rush.js',
   '/play/chat.js',
   '/vendor/realtime.js',
 ];
